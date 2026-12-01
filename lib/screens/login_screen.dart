@@ -579,7 +579,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                   icon: const Icon(Icons.edit, size: 14),
                                   label: const Text('Edit Phone', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                  onPressed: _isLoading ? null : () => setState(() => _otpSent = false),
+                                  onPressed: _isLoading ? null : () {
+                                    setState(() {
+                                      _otpSent = false;
+                                      _otpController.clear();
+                                    });
+                                  },
                                 ),
                               ],
                             ),
