@@ -95,11 +95,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       if (pin != null) _pincodeController.text = pin;
       if (mounted) setState(() {});
     }
-
-    // 3. If no real address exists or coordinates are missing, detect GPS immediately!
-    if (_latitude == null || _longitude == null || _streetAreaController.text.trim().isEmpty || isDummyAddress) {
-      _autoDetectGpsLocation(silent: true);
-    }
   }
 
   /// Ensures GPS permissions and services are active on the device
@@ -164,7 +159,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     }
   }
 
-  /// Reverse geocode using LocationService with an OpenStreetMap fallback
+  // ignore: unused_element
   Future<void> _autoDetectGpsLocation({bool silent = false}) async {
     if (_isDetectingLocation) return;
     setState(() => _isDetectingLocation = true);
@@ -636,11 +631,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    Text('Deliver to $displayLabel', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black)),
-                                    if (_isDetectingLocation) ...[
-                                      const SizedBox(width: 8),
-                                      const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFfc8019))),
-                                    ],
+                                    Text('Delivery Address ($displayLabel)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black)),
                                   ],
                                 ),
                                 const SizedBox(height: 4),
