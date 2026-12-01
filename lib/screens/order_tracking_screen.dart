@@ -388,59 +388,52 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
             // Live Countdown Timer
             _buildCountdownWidget(),
 
-            // Live Stepper Progress Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Live Order Status', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 20),
-                  _buildStatusStep(
-                    'Order Placed 🟢',
-                    'Waiting for restaurant confirmation',
-                    currentStep >= 0,
-                    currentStep == 0,
+            // Live Stepper Progress Card (Shows Last 2 Stages Only)
+            Builder(
+              builder: (context) {
+                final allSteps = [
+                  {'title': 'Order Placed 🟢', 'sub': 'Waiting for restaurant confirmation', 'idx': 0},
+                  {'title': 'Order Accepted 👍', 'sub': 'Kitchen has started preparing your food', 'idx': 1},
+                  {'title': 'Food Preparing 👨‍🍳', 'sub': 'Food in progress in the kitchen', 'idx': 2},
+                  {'title': 'Food Ready & Assigned 📦', 'sub': 'Rider is at restaurant, waiting for packaging', 'idx': 3},
+                  {'title': 'Out for Delivery 🛵', 'sub': 'Speeding towards your doorstep', 'idx': 4},
+                  {'title': 'Order Delivered 🎉', 'sub': 'Enjoy your meal 😋', 'idx': 5},
+                ];
+
+                int endIndex = currentStep.clamp(1, allSteps.length - 1);
+                int startIndex = endIndex - 1;
+                final visibleSteps = [allSteps[startIndex], allSteps[endIndex]];
+
+                return Container(
+                  padding: const EdgeInsets.all(20),
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
                   ),
-                  _buildStatusStep(
-                    'Order Accepted 👍',
-                    'Kitchen has started preparing your food',
-                    currentStep >= 1,
-                    currentStep == 1,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Live Order Status', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 20),
+                      ...List.generate(visibleSteps.length, (i) {
+                        final item = visibleSteps[i];
+                        final stepIdx = item['idx'] as int;
+                        final isLastItem = i == visibleSteps.length - 1;
+
+                        return _buildStatusStep(
+                          item['title'] as String,
+                          item['sub'] as String,
+                          currentStep > stepIdx || (stepIdx == 5 && currentStep == 5),
+                          currentStep == stepIdx,
+                          isLast: isLastItem,
+                        );
+                      }),
+                    ],
                   ),
-                  _buildStatusStep(
-                    'Food Preparing 👨‍🍳',
-                    'Food in progress in the kitchen',
-                    currentStep >= 2,
-                    currentStep == 2,
-                  ),
-                  _buildStatusStep(
-                    'Food Ready & Assigned 📦',
-                    'Rider is at restaurant, waiting for packaging',
-                    currentStep >= 3,
-                    currentStep == 3,
-                  ),
-                  _buildStatusStep(
-                    'Out for Delivery 🛵',
-                    'Speeding towards your doorstep',
-                    currentStep >= 4,
-                    currentStep == 4,
-                  ),
-                  _buildStatusStep(
-                    'Order Delivered 🎉',
-                    'Enjoy your meal 😋',
-                    currentStep >= 5,
-                    currentStep == 5,
-                    isLast: true,
-                  ),
-                ],
-              ),
+                );
+              },
             ),
 
             // Delivery Partner Card with Call Button
