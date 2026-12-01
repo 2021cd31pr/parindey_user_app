@@ -10,9 +10,45 @@ import 'user_api_service.dart';
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
-  if (kDebugMode) {
-    print('Handling FCM background message: ${message.messageId}');
-  }
+
+  final FlutterLocalNotificationsPlugin localNotifications = FlutterLocalNotificationsPlugin();
+  const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+  const InitializationSettings initSettings = InitializationSettings(android: androidSettings);
+
+  await localNotifications.initialize(initSettings);
+
+  const AndroidNotificationChannel channel = AndroidNotificationChannel(
+    'orders_channel',
+    'Order Updates',
+    description: 'Live status updates for your food orders',
+    importance: Importance.max,
+    playSound: true,
+  );
+
+  await localNotifications
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(channel);
+
+  String title = message.notification?.title ?? message.data['title'] ?? 'Parindey Order Update';
+  String body = message.notification?.body ?? message.data['body'] ?? message.data['message'] ?? 'Your order status has been updated';
+  final orderId = message.data['orderId']?.toString();
+
+  await localNotifications.show(
+    message.hashCode,
+    title,
+    body,
+    NotificationDetails(
+      android: AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        importance: Importance.max,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+      ),
+    ),
+    payload: orderId,
+  );
 }
 
 class FcmService {
