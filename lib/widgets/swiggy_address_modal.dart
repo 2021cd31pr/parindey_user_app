@@ -9,6 +9,7 @@ import 'swiggy_location_loading.dart';
 class SwiggyAddressModal {
   /// Opens the Swiggy-Style Address Selector Bottom Sheet
   static Future<SavedAddressModel?> showSelectionSheet(BuildContext context, WidgetRef ref) {
+    ref.read(savedAddressesProvider.notifier).loadSavedAddresses();
     return showModalBottomSheet<SavedAddressModel>(
       context: context,
       isScrollControlled: true,
@@ -120,7 +121,27 @@ class _AddressSelectionSheet extends ConsumerWidget {
 
           const SizedBox(height: 16),
           if (savedAddresses.isNotEmpty)
-            const Text('SAVED ADDRESSES', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 12)),
+            const Text('SAVED ADDRESSES', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 12))
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.grey[50],
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.grey[200]!),
+              ),
+              child: Column(
+                children: [
+                  Icon(Icons.location_off_outlined, color: Colors.grey[400], size: 40),
+                  const SizedBox(height: 8),
+                  const Text('No saved addresses found', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey, fontSize: 14)),
+                  const SizedBox(height: 4),
+                  const Text('Tap ADD NEW ADDRESS above to save your first delivery location.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 12)),
+                ],
+              ),
+            ),
           const SizedBox(height: 8),
 
           // Saved Addresses List

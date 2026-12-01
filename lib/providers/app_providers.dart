@@ -401,38 +401,49 @@ class SavedAddressesNotifier extends StateNotifier<List<SavedAddressModel>> {
       final addresses = await api.getSavedAddresses();
       if (addresses.isNotEmpty) {
         state = addresses;
+        await _saveToStorage();
+        return;
       }
-    } catch (_) {
-      // Fallback to local storage if network fails
-      final raw = await StorageService.getString('user_saved_addresses_v2');
-      if (raw != null && raw.isNotEmpty) {
-        state = SavedAddressModel.decodeList(raw);
-      }
+    } catch (_) {}
+
+    // Fallback to local storage
+    final raw = await StorageService.getString('user_saved_addresses_v2');
+    if (raw != null && raw.isNotEmpty) {
+      state = SavedAddressModel.decodeList(raw);
     }
   }
 
   Future<void> addAddress(SavedAddressModel address) async {
     try {
       final newAddr = await api.addSavedAddress(address);
-      state = [newAddr, ...state];
-      _saveToStorage();
-    } catch (_) {}
+      state = [newAddr, ...state.where((a) => a.id != newAddr.id && a.id != address.id)];
+      await _saveToStorage();
+    } catch (_) {
+      state = [address, ...state.where((a) => a.id != address.id)];
+      await _saveToStorage();
+    }
   }
 
   Future<void> updateAddress(String addressId, SavedAddressModel address) async {
     try {
       final updatedAddr = await api.updateSavedAddress(addressId, address);
       state = state.map((a) => a.id == addressId ? updatedAddr : a).toList();
-      _saveToStorage();
-    } catch (_) {}
+      await _saveToStorage();
+    } catch (_) {
+      state = state.map((a) => a.id == addressId ? address : a).toList();
+      await _saveToStorage();
+    }
   }
 
   Future<void> removeAddress(String addressId) async {
     try {
       await api.deleteSavedAddress(addressId);
       state = state.where((a) => a.id != addressId).toList();
-      _saveToStorage();
-    } catch (_) {}
+      await _saveToStorage();
+    } catch (_) {
+      state = state.where((a) => a.id != addressId).toList();
+      await _saveToStorage();
+    }
   }
 
   Future<void> setAsDefault(String addressId) async {

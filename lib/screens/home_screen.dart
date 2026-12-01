@@ -73,7 +73,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   HomeRecommendationResponse? _homeRecommendations;
   bool _isLoadingRecommendations = false;
-  bool _isVegOnlyFilter = false;
 
   @override
   void initState() {
@@ -97,7 +96,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         cityId: selectedCity?.id,
         latitude: _userGpsPos?.latitude,
         longitude: _userGpsPos?.longitude,
-        vegOnly: _isVegOnlyFilter,
       );
 
       if (mounted) {
@@ -109,13 +107,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } catch (_) {
       if (mounted) setState(() => _isLoadingRecommendations = false);
     }
-  }
-
-  void _toggleVegOnly(bool val) {
-    setState(() {
-      _isVegOnlyFilter = val;
-    });
-    _fetchHomeRecommendations();
   }
 
   @override
@@ -502,65 +493,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final recs = _homeRecommendations;
     final selectedCity = ref.watch(selectedCityProvider);
 
+    if (recs == null || recs.isEmpty) return const SizedBox.shrink();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              if (recs?.greeting != null && recs!.greeting!.isNotEmpty)
-                Expanded(
-                  child: Text(
-                    recs.greeting!,
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Colors.black),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                )
-              else
-                const Expanded(
-                  child: Text(
-                    'Recommended For You ⭐',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black),
-                  ),
-                ),
-              InkWell(
-                onTap: () => _toggleVegOnly(!_isVegOnlyFilter),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: _isVegOnlyFilter ? Colors.green[50] : Colors.grey[100],
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: _isVegOnlyFilter ? Colors.green[700]! : Colors.grey[300]!,
-                      width: _isVegOnlyFilter ? 1.5 : 1.0,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildVegIndicator(true),
-                      const SizedBox(width: 6),
-                      Text(
-                        'VEG ONLY',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: _isVegOnlyFilter ? Colors.green[800] : Colors.black87,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (recs != null && recs.orderAgain.isNotEmpty)
+        if (recs.orderAgain.isNotEmpty)
           _buildRecommendationRail('Order Again ↺', recs.orderAgain),
-        if (recs != null && recs.recommendedForYou.isNotEmpty)
+        if (recs.recommendedForYou.isNotEmpty)
           _buildRecommendationRail(
             'Recommended For You ⭐',
             recs.recommendedForYou,
@@ -573,16 +513,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     cityId: selectedCity?.id,
                     latitude: _userGpsPos?.latitude,
                     longitude: _userGpsPos?.longitude,
-                    vegOnly: _isVegOnlyFilter,
                   ),
                 ),
               );
             },
             isLarge: true,
           ),
-        if (recs != null && recs.trendingNearYou.isNotEmpty)
+        if (recs.trendingNearYou.isNotEmpty)
           _buildRecommendationRail('Trending Near You 🔥', recs.trendingNearYou),
-        if (recs != null && recs.greatDeals.isNotEmpty)
+        if (recs.greatDeals.isNotEmpty)
           _buildRecommendationRail('Great Deals 🏷️', recs.greatDeals),
         const SizedBox(height: 12),
         Divider(thickness: 8, color: Colors.grey[100]),
