@@ -16,13 +16,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _otpSent = false;
   bool _isLoading = false;
 
-  // Controllers for Login
-  final TextEditingController _loginPhoneController = TextEditingController();
+  // Single synchronized phone controller for consistency across tabs (Fix for Bug 04)
+  final TextEditingController _phoneController = TextEditingController();
 
   // Controllers for Sign Up
   final TextEditingController _signUpNameController = TextEditingController();
   final TextEditingController _signUpEmailController = TextEditingController();
-  final TextEditingController _signUpPhoneController = TextEditingController();
   final TextEditingController _signUpAddressController = TextEditingController();
 
   // Common OTP controller
@@ -30,31 +29,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   void dispose() {
-    _loginPhoneController.dispose();
+    _phoneController.dispose();
     _signUpNameController.dispose();
     _signUpEmailController.dispose();
-    _signUpPhoneController.dispose();
     _signUpAddressController.dispose();
     _otpController.dispose();
     super.dispose();
   }
 
-  String _cleanPhone(String raw) {
-    String p = raw.trim().replaceAll(RegExp(r'\D'), '');
+  String get _cleanPhone {
+    String p = _phoneController.text.trim().replaceAll(RegExp(r'\D'), '');
     if (p.startsWith('91') && p.length == 12) return p.substring(2);
     return p;
-  }
-
-  String get _currentPhone {
-    if (_selectedTabIndex == 0) {
-      return _cleanPhone(_loginPhoneController.text);
-    } else {
-      return _cleanPhone(_signUpPhoneController.text);
-    }
-  }
-
-  bool _isValidPhone(String phone) {
-    return phone.length == 10 && RegExp(r'^[6-9]\d{9}$').hasMatch(phone);
   }
 
   bool _isValidEmail(String email) {
@@ -66,25 +52,95 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return name.trim().length >= 2;
   }
 
-  bool _isValidOtp(String otp) {
-    return RegExp(r'^\d{4,6}$').hasMatch(otp.trim());
+  void _showTermsModal(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Terms of Service', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                ],
+              ),
+              const Divider(),
+              const SizedBox(height: 10),
+              const Text(
+                'Welcome to Parindey Foods. By placing orders or creating an account, you agree to comply with our delivery terms, fair use policy, and customer guidelines.',
+                style: TextStyle(color: Colors.black87, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showPrivacyModal(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Privacy Policy', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                ],
+              ),
+              const Divider(),
+              const SizedBox(height: 10),
+              const Text(
+                'Parindey Foods respects your privacy. We collect your phone number and delivery location exclusively to process and deliver your food orders safely.',
+                style: TextStyle(color: Colors.black87, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _sendOTP() async {
-    final phone = _currentPhone;
+    final phone = _cleanPhone;
 
-    // 1. Phone number validation
-    if (!_isValidPhone(phone)) {
+    // Fix for Bug 05: Explicit 10-digit mobile number validation
+    if (phone.length != 10) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter a valid 10-digit mobile number starting with 6, 7, 8, or 9'),
+          content: Text('Please enter a valid 10-digit mobile number'),
           backgroundColor: Colors.redAccent,
         ),
       );
       return;
     }
 
-    // 2. Sign Up validations if on Sign Up tab (Tab 1)
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Mobile number must start with 6, 7, 8, or 9'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    // Sign Up validations if on Sign Up tab (Tab 1)
     if (_selectedTabIndex == 1) {
       final name = _signUpNameController.text;
       final email = _signUpEmailController.text;
@@ -115,14 +171,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final api = ref.read(userApiServiceProvider);
 
-      // 3. Check user existence in database for smart direction
+      // Check user existence in database for smart direction
       final exists = await api.checkUserExists(phone);
 
+      // Fix for Bug 02 & 03: Auto-switch to Signup tab if number is not registered on Login tab
       if (_selectedTabIndex == 0 && !exists) {
-        // User does NOT exist on Login -> Redirect automatically to SIGN UP (Tab 1)!
         setState(() {
           _selectedTabIndex = 1;
-          _signUpPhoneController.text = phone;
           _isLoading = false;
         });
 
@@ -138,17 +193,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
+      // Fix for Bug 06: If user is on Signup tab and number exists, notify and continue directly to OTP without tab switching glitch
       if (_selectedTabIndex == 1 && exists) {
-        // User ALREADY exists on Sign Up -> Redirect automatically to LOGIN (Tab 0) & continue sending OTP!
-        setState(() {
-          _selectedTabIndex = 0;
-          _loginPhoneController.text = phone;
-        });
-
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Mobile number is already registered! Redirected to Sign In.'),
+              content: Text('Account already exists! Proceeding with OTP verification.'),
               backgroundColor: Color(0xFFfc8019),
               duration: Duration(seconds: 3),
             ),
@@ -156,7 +206,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
       }
 
-      // 4. Send OTP
+      // Fix for Bug 08 & 09: Clear OTP input field when requesting a new OTP
+      _otpController.clear();
+
+      // Send OTP
       await api.sendOtp(phone);
       setState(() {
         _otpSent = true;
@@ -184,10 +237,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _verifyOTP() async {
     final otp = _otpController.text.trim();
-    if (!_isValidOtp(otp)) {
+
+    // Fix for Bug 07: Clear 6-digit OTP validation error message
+    if (otp.length != 6 || !RegExp(r'^\d{6}$').hasMatch(otp)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter the valid OTP sent to your phone'),
+          content: Text('Please enter a valid 6-digit OTP.'),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -197,26 +252,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final phone = _currentPhone;
+      final phone = _cleanPhone;
       final api = ref.read(userApiServiceProvider);
       final authResponse = await api.verifyOtp(phone, otp, requestedRole: 'ROLE_CUSTOMER');
 
-      final name = _selectedTabIndex == 1 ? _signUpNameController.text.trim() : null;
-      final email = _selectedTabIndex == 1 ? _signUpEmailController.text.trim() : null;
-      final address = _selectedTabIndex == 1 ? _signUpAddressController.text.trim() : null;
+      final name = _signUpNameController.text.trim();
+      final email = _signUpEmailController.text.trim();
+      final address = _signUpAddressController.text.trim();
 
       ref.read(authProvider.notifier).setLoggedIn(
             authResponse,
-            name: name,
-            email: email,
-            address: address,
+            name: name.isNotEmpty ? name : authResponse.fullName,
+            email: email.isNotEmpty ? email : null,
+            address: address.isNotEmpty ? address : null,
           );
 
       setState(() => _isLoading = false);
 
+      // Fix for Bug 02 & 03: New users redirected directly to Signup Completion Screen (/signup-profile)
       final bool isNew = authResponse.isNewUser == true ||
           authResponse.fullName == null ||
-          authResponse.fullName!.trim().isEmpty;
+          authResponse.fullName!.trim().isEmpty ||
+          authResponse.fullName == 'null';
 
       if (mounted) {
         if (isNew) {
@@ -236,7 +293,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         String msg = e is UserApiException ? e.message : e.toString();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.red),
+          SnackBar(content: Text('Verification failed: $msg'), backgroundColor: Colors.red),
         );
       }
     }
@@ -386,7 +443,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'PARINDEY FOOD',
+                            'PARINDEY FOODS',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 24,
@@ -436,7 +493,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const Text('Enter your mobile number to receive an OTP', style: TextStyle(color: Colors.grey, fontSize: 13)),
                               const SizedBox(height: 16),
                               TextField(
-                                controller: _loginPhoneController,
+                                controller: _phoneController,
                                 keyboardType: TextInputType.phone,
                                 maxLength: 10,
                                 enabled: !_isLoading,
@@ -497,7 +554,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ),
                               const SizedBox(height: 12),
                               TextField(
-                                controller: _signUpPhoneController,
+                                controller: _phoneController,
                                 keyboardType: TextInputType.phone,
                                 maxLength: 10,
                                 enabled: !_isLoading,
@@ -549,7 +606,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                             onPressed: _isLoading ? null : _sendOTP,
                             child: _isLoading
-                                ? const CircularProgressIndicator(color: Colors.white)
+                                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
                                 : Text(
                                     _selectedTabIndex == 0 ? 'CONTINUE WITH OTP' : 'CREATE ACCOUNT & GET OTP',
                                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 0.5),
@@ -579,18 +636,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                   icon: const Icon(Icons.edit, size: 14),
                                   label: const Text('Edit Phone', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                  onPressed: _isLoading ? null : () {
-                                    setState(() {
-                                      _otpSent = false;
-                                      _otpController.clear();
-                                    });
-                                  },
+                                  onPressed: _isLoading
+                                      ? null
+                                      : () {
+                                          // Fix for Bug 08 & 09: Clear OTP input field and reset state cleanly
+                                          setState(() {
+                                            _otpSent = false;
+                                            _otpController.clear();
+                                          });
+                                        },
                                 ),
                               ],
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'We have sent a 6-digit OTP to +91 $_currentPhone',
+                              'We have sent a 6-digit OTP to +91 $_cleanPhone',
                               style: const TextStyle(color: Colors.grey, fontSize: 13),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -656,7 +716,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                                 onPressed: _isLoading ? null : _verifyOTP,
                                 child: _isLoading
-                                    ? const CircularProgressIndicator(color: Colors.white)
+                                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
                                     : const Text('VERIFY & PROCEED', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 0.5)),
                               ),
                             ),
@@ -685,20 +745,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
             const SizedBox(height: 12),
 
-            // Terms Disclaimer
+            // Fix for Bug 01: Interactive, Clickable Terms of Service & Privacy Policy Links
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: RichText(
-                textAlign: TextAlign.center,
-                text: const TextSpan(
-                  style: TextStyle(color: Colors.grey, fontSize: 12),
-                  children: [
-                    TextSpan(text: 'By continuing, you agree to Parindey\'s '),
-                    TextSpan(text: 'Terms of Service', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                    TextSpan(text: ' & '),
-                    TextSpan(text: 'Privacy Policy', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                  ],
-                ),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('By continuing, you agree to Parindey\'s ', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                  InkWell(
+                    onTap: () => _showTermsModal(context),
+                    child: const Text(
+                      'Terms of Service',
+                      style: TextStyle(color: themeColor, fontWeight: FontWeight.bold, fontSize: 12, decoration: TextDecoration.underline),
+                    ),
+                  ),
+                  const Text(' & ', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                  InkWell(
+                    onTap: () => _showPrivacyModal(context),
+                    child: const Text(
+                      'Privacy Policy',
+                      style: TextStyle(color: themeColor, fontWeight: FontWeight.bold, fontSize: 12, decoration: TextDecoration.underline),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 24),
