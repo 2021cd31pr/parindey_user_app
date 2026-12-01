@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -337,60 +338,67 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   }
 
   void _showSwiggyOrderSuccessAnimation(OrderResponse order) {
+    final int estimatedMins = order.prepTimeMinutes > 0
+        ? order.prepTimeMinutes
+        : (order.remainingPrepSeconds > 0 ? (order.remainingPrepSeconds / 60).ceil() : 30);
+
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          backgroundColor: Colors.transparent,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: const [
-                BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 10))
-              ],
-            ),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF60b246).withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.check_circle, size: 64, color: Color(0xFF60b246)),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'ORDER PLACED!',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Order #${order.id.length > 8 ? order.id.substring(0, 8) : order.id}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFfc8019), fontSize: 15),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Sent to restaurant partner live.\nArriving in ~30 mins.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.grey, fontSize: 13),
-                  ),
-                  const SizedBox(height: 16),
-                  const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(color: Color(0xFF60b246), strokeWidth: 2.5),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text('Redirecting to Home...', style: TextStyle(color: Colors.grey, fontSize: 11)),
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+          child: Dialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            backgroundColor: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 10))
                 ],
+              ),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF60b246).withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.check_circle, size: 64, color: Color(0xFF60b246)),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'ORDER PLACED!',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Order #${order.id.length > 8 ? order.id.substring(0, 8) : order.id}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFfc8019), fontSize: 15),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Sent to restaurant partner live.\nEstimated delivery in ~$estimatedMins mins.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                    const SizedBox(height: 16),
+                    const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(color: Color(0xFF60b246), strokeWidth: 2.5),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text('Redirecting to Home...', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                  ],
+                ),
               ),
             ),
           ),

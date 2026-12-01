@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,10 +28,13 @@ class DishDetailsBottomSheet extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => DishDetailsBottomSheet(
-        dish: dish,
-        restaurantId: restaurantId,
-        restaurantName: restaurantName,
+      builder: (context) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        child: DishDetailsBottomSheet(
+          dish: dish,
+          restaurantId: restaurantId,
+          restaurantName: restaurantName,
+        ),
       ),
     );
   }
