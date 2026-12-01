@@ -6,6 +6,7 @@ import '../models/auth_model.dart';
 import '../providers/app_providers.dart';
 import '../services/location_service.dart';
 import '../services/storage_service.dart';
+import '../services/fcm_service.dart';
 import '../widgets/swiggy_address_modal.dart';
 import 'help_support_screen.dart';
 import 'order_history_screen.dart';
@@ -391,6 +392,10 @@ class ProfileScreen extends ConsumerWidget {
             TextButton(
               onPressed: () async {
                 Navigator.pop(context);
+                try {
+                  final api = ref.read(userApiServiceProvider);
+                  await FcmService().unregisterToken(api);
+                } catch (_) {}
                 await ref.read(authProvider.notifier).logout();
                 ref.read(cartProvider.notifier).clearCart();
                 ref.read(activeOrderProvider.notifier).clearActiveOrder();

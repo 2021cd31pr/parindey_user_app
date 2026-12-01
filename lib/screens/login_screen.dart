@@ -1,3 +1,4 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -271,6 +272,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               name: authResponse.fullName,
             );
       }
+
+      try {
+        final fcmToken = await FirebaseMessaging.instance.getToken();
+        if (fcmToken != null) {
+          api.registerFcmToken(fcmToken);
+        }
+      } catch (_) {}
 
       setState(() => _isLoading = false);
 

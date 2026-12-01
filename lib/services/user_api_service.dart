@@ -956,4 +956,41 @@ class UserApiService {
       if (kDebugMode) print('trackDishEvent error: $e');
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // 8. FIREBASE CLOUD MESSAGING (FCM) NOTIFICATION ENDPOINTS
+  // ---------------------------------------------------------------------------
+
+  /// POST /api/v1/notifications/fcm-token
+  Future<void> registerFcmToken(String fcmToken) async {
+    try {
+      final userId = await StorageService.getString('userId') ?? await StorageService.getString('userPhone') ?? 'GUEST_USER';
+      final url = Uri.parse('$baseUrl/api/v1/notifications/fcm-token');
+      final headers = await _getHeaders(requireAuth: true);
+      final body = jsonEncode({
+        'userId': userId,
+        'userType': 'CUSTOMER',
+        'fcmToken': fcmToken,
+        'deviceType': 'ANDROID',
+      });
+
+      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      if (kDebugMode) print('FCM Token Register Status: ${response.statusCode}');
+    } catch (e) {
+      if (kDebugMode) print('registerFcmToken error: $e');
+    }
+  }
+
+  /// DELETE /api/v1/notifications/fcm-token?fcmToken=<token>
+  Future<void> deleteFcmToken(String fcmToken) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/notifications/fcm-token?fcmToken=$fcmToken');
+      final headers = await _getHeaders(requireAuth: true);
+
+      final response = await http.delete(url, headers: headers).timeout(timeoutDuration);
+      if (kDebugMode) print('FCM Token Delete Status: ${response.statusCode}');
+    } catch (e) {
+      if (kDebugMode) print('deleteFcmToken error: $e');
+    }
+  }
 }

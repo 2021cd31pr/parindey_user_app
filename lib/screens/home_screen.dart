@@ -16,6 +16,7 @@ import '../widgets/floating_active_order_card.dart';
 import '../widgets/dish_details_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
 import '../services/location_service.dart';
+import '../services/fcm_service.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -81,6 +82,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initLocationAndCity();
       _fetchHomeRecommendations();
+      FcmService().initialize(context, apiService: ref.read(userApiServiceProvider));
     });
   }
 
