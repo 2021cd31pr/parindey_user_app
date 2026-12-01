@@ -95,10 +95,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final api = ref.read(userApiServiceProvider);
       final selectedCity = ref.read(selectedCityProvider);
 
+      final double? targetLat = gpsNearbyRestaurants != null ? _userGpsPos?.latitude : null;
+      final double? targetLng = gpsNearbyRestaurants != null ? _userGpsPos?.longitude : null;
+
       final recs = await api.getHomeRecommendations(
         cityId: selectedCity?.id,
-        latitude: _userGpsPos?.latitude,
-        longitude: _userGpsPos?.longitude,
+        latitude: targetLat,
+        longitude: targetLng,
+        radiusInKm: 15.0,
       );
 
       if (mounted) {
@@ -492,9 +496,77 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  Widget _buildComingSoonWidget(HomeRecommendationResponse? recs) {
+    final citiesAsync = ref.watch(citiesProvider);
+    final selectedCity = ref.watch(selectedCityProvider);
+
+    final String message = recs?.statusMessage ?? "No restaurants are live in this location yet. We are expanding fast!";
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.orange[100]!),
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.orange[50],
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.rocket_launch_rounded, size: 52, color: Color(0xFFfc8019)),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Coming Soon to Your Area! 🚀',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black87),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.black54, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFfc8019),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.location_city, color: Colors.white),
+              label: const Text('CHANGE CITY / LOCATION', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+              onPressed: () {
+                citiesAsync.whenData((cities) {
+                  _showCitySelectionDialog(cities, selectedCity);
+                });
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRecommendationsSection() {
     final recs = _homeRecommendations;
     final selectedCity = ref.watch(selectedCityProvider);
+
+    if (recs != null && (recs.comingSoon == true || recs.serviceAvailable == false)) {
+      return _buildComingSoonWidget(recs);
+    }
 
     if (recs == null || recs.isEmpty) return const SizedBox.shrink();
 
@@ -514,8 +586,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 MaterialPageRoute(
                   builder: (_) => RecommendedFeedScreen(
                     cityId: selectedCity?.id,
-                    latitude: _userGpsPos?.latitude,
-                    longitude: _userGpsPos?.longitude,
+                    latitude: gpsNearbyRestaurants != null ? _userGpsPos?.latitude : null,
+                    longitude: gpsNearbyRestaurants != null ? _userGpsPos?.longitude : null,
                   ),
                 ),
               );

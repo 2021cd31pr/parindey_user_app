@@ -886,6 +886,7 @@ class UserApiService {
     String? cityId,
     double? latitude,
     double? longitude,
+    double radiusInKm = 15.0,
     bool vegOnly = false,
   }) async {
     try {
@@ -893,6 +894,7 @@ class UserApiService {
       if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
       if (latitude != null) queryParams.add('latitude=$latitude');
       if (longitude != null) queryParams.add('longitude=$longitude');
+      if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
       if (vegOnly) queryParams.add('vegOnly=true');
 
       final queryString = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
@@ -917,6 +919,7 @@ class UserApiService {
     String? cityId,
     double? latitude,
     double? longitude,
+    double radiusInKm = 15.0,
     bool vegOnly = false,
     int page = 0,
     int size = 20,
@@ -926,6 +929,7 @@ class UserApiService {
       if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
       if (latitude != null) queryParams.add('latitude=$latitude');
       if (longitude != null) queryParams.add('longitude=$longitude');
+      if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
       if (vegOnly) queryParams.add('vegOnly=true');
 
       final url = Uri.parse('$baseUrl/api/v1/customer/dishes/recommended?${queryParams.join('&')}');
