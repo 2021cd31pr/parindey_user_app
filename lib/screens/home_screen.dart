@@ -17,6 +17,7 @@ import '../widgets/dish_details_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
 import '../services/location_service.dart';
 import '../services/fcm_service.dart';
+import '../widgets/swiggy_voice_search_modal.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -838,7 +839,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                               onPressed: () => setState(() => searchQuery = ''),
                             )
-                          : const Icon(Icons.mic_none_outlined, color: Color(0xFFfc8019), size: 20),
+                          : IconButton(
+                              icon: const Icon(Icons.mic_none_outlined, color: Color(0xFFfc8019), size: 20),
+                              onPressed: () async {
+                                final spoken = await SwiggyVoiceSearchModal.show(context);
+                                if (spoken != null && spoken.isNotEmpty && mounted) {
+                                  setState(() {
+                                    searchQuery = spoken;
+                                  });
+                                }
+                              },
+                            ),
                     ),
                   ),
                 ),
