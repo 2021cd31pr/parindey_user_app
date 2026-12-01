@@ -230,6 +230,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  Widget _buildVegIndicator(bool isVeg) {
+    return Container(
+      width: 14,
+      height: 14,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: isVeg ? Colors.green[700]! : Colors.red[700]!,
+          width: 1.5,
+        ),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isVeg ? Colors.green[700] : Colors.red[700],
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
+
   void _showCitySelectionDialog(List<CityModel> cities, CityModel? selectedCity) {
     showModalBottomSheet(
       context: context,
@@ -482,15 +503,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
 
-            // Search Bar
+            // Swiggy Search Bar
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 2.0),
                   decoration: BoxDecoration(
-                    color: Colors.grey[200],
-                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey[300]!),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: TextField(
                     onChanged: (value) {
@@ -499,16 +528,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       });
                     },
                     decoration: InputDecoration(
-                      icon: const Icon(Icons.search, color: Colors.grey),
-                      hintText: 'Search for dishes, Paneer, Biryani or restaurants',
-                      hintStyle: const TextStyle(color: Colors.grey, fontSize: 15),
+                      icon: const Icon(Icons.search, color: Color(0xFFfc8019), size: 22),
+                      hintText: "Search for 'Biryani', 'Pizza', 'Paneer' or restaurants",
+                      hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
                       border: InputBorder.none,
                       suffixIcon: searchQuery.isNotEmpty
                           ? IconButton(
-                              icon: const Icon(Icons.clear, color: Colors.grey),
+                              icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                               onPressed: () => setState(() => searchQuery = ''),
                             )
-                          : null,
+                          : const Icon(Icons.mic_none_outlined, color: Color(0xFFfc8019), size: 20),
                     ),
                   ),
                 ),
@@ -657,24 +686,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: Divider(thickness: 8, color: Colors.grey[100]),
               ),
 
-            // Global Search Results View for Dishes
+            // Global Search Results View for Dishes (Swiggy UI)
             if (searchQuery.isNotEmpty && searchDishesAsync != null) ...[
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 8.0),
                   child: Text(
                     'Dishes matching "$searchQuery"',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
                   ),
                 ),
               ),
               searchDishesAsync.when(
                 data: (dishes) {
                   if (dishes.isEmpty) {
-                    return const SliverToBoxAdapter(
+                    return SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.all(24.0),
-                        child: Center(child: Text('No dishes found matching your query')),
+                        padding: const EdgeInsets.all(32.0),
+                        child: Center(
+                          child: Column(
+                            children: [
+                              Icon(Icons.search_off, size: 64, color: Colors.grey[400]),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No dishes found matching "$searchQuery"',
+                                style: const TextStyle(color: Colors.grey, fontSize: 15, fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     );
                   }
@@ -683,27 +723,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       (context, index) {
                         final dish = dishes[index];
                         final rId = dish.restaurantId ?? 'd4afb18f-307c-4af2-9aa3-6085bfd8e7ea';
-                        final rName = dish.restaurantName ?? 'Restaurant';
-                        return Card(
+                        final rName = dish.restaurantName ?? 'Restaurant Partner';
+                        final dbImageUrl = dish.imageUrl;
+
+                        final cartItem = cartState.items[dish.id];
+                        final itemQty = cartItem?.quantity ?? 0;
+
+                        return Container(
                           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                          elevation: 1,
-                          child: ListTile(
-                            leading: Icon(
-                              Icons.circle,
-                              color: dish.isVeg ? Colors.green : Colors.red,
-                              size: 16,
-                            ),
-                            title: Text(dish.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('₹${dish.price.toStringAsFixed(0)} • $rName'),
-                            trailing: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: const Color(0xFF60b246),
-                                side: BorderSide(color: Colors.grey[300]!),
-                              ),
-                              onPressed: () => _onAddToCart(dish, rId, rName),
-                              child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.bold)),
-                            ),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.grey[200]!),
+                            boxShadow: [
+                              BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 6, offset: const Offset(0, 2)),
+                            ],
+                          ),
+                          child: InkWell(
                             onTap: () {
                               DishDetailsBottomSheet.show(
                                 context,
@@ -712,6 +749,153 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 restaurantName: rName,
                               );
                             },
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          _buildVegIndicator(dish.isVeg),
+                                          if (dish.discountBadge != null) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: Colors.pink[50],
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                              child: Text(
+                                                dish.discountBadge!,
+                                                style: TextStyle(color: Colors.pink[800], fontWeight: FontWeight.bold, fontSize: 10),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        dish.name,
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            '₹${dish.price.toStringAsFixed(0)}',
+                                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black),
+                                          ),
+                                          if (dish.originalPrice != null && dish.originalPrice! > dish.price) ...[
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              '₹${dish.originalPrice!.toStringAsFixed(0)}',
+                                              style: const TextStyle(fontSize: 12, color: Colors.grey, decoration: TextDecoration.lineThrough),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.storefront, size: 14, color: Colors.grey),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              rName,
+                                              style: const TextStyle(color: Colors.black54, fontSize: 12, fontWeight: FontWeight.w500),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  alignment: Alignment.bottomCenter,
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        width: 100,
+                                        height: 100,
+                                        color: Colors.grey[200],
+                                        child: (dbImageUrl != null && dbImageUrl.isNotEmpty)
+                                            ? Image.network(
+                                                dbImageUrl,
+                                                width: 100,
+                                                height: 100,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) => Container(
+                                                  color: Colors.grey[300],
+                                                  child: const Icon(Icons.fastfood, color: Colors.grey, size: 28),
+                                                ),
+                                              )
+                                            : Container(
+                                                color: Colors.grey[300],
+                                                child: const Icon(Icons.fastfood, color: Colors.grey, size: 28),
+                                              ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      bottom: -10,
+                                      child: itemQty == 0
+                                          ? ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: Colors.white,
+                                                foregroundColor: const Color(0xFF60b246),
+                                                elevation: 2,
+                                                side: BorderSide(color: Colors.grey[300]!),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                                              ),
+                                              onPressed: () => _onAddToCart(dish, rId, rName),
+                                              child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                            )
+                                          : Container(
+                                              height: 32,
+                                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.circular(8),
+                                                border: Border.all(color: Colors.green),
+                                                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  InkWell(
+                                                    onTap: () => ref.read(cartProvider.notifier).decrementQuantity(dish.id),
+                                                    child: const Padding(
+                                                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                                      child: Icon(Icons.remove, size: 14, color: Colors.green),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    '$itemQty',
+                                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.green),
+                                                  ),
+                                                  InkWell(
+                                                    onTap: () => ref.read(cartProvider.notifier).incrementQuantity(dish.id),
+                                                    child: const Padding(
+                                                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                                      child: Icon(Icons.add, size: 14, color: Colors.green),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -719,22 +903,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   );
                 },
-                loading: () => const SliverToBoxAdapter(
-                  child: Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
+                loading: () => SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (_, __) => const DishCardShimmer(),
+                    childCount: 3,
+                  ),
                 ),
                 error: (err, stack) => SliverToBoxAdapter(
                   child: Padding(padding: const EdgeInsets.all(16), child: Text('Search error: $err')),
                 ),
               ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Text(
-                    'Matching Restaurants for "$searchQuery"',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
 
             // Restaurants Section Header
