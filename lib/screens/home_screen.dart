@@ -1320,30 +1320,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.only(left: 16),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${cartState.totalItemCount} ITEM${cartState.totalItemCount > 1 ? 'S' : ''}',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                                    ),
-                                    Text(
-                                      '${cartState.restaurantName ?? "Cart"} • ₹${cartState.totalAmount.toStringAsFixed(0)}',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                                    ),
-                                  ],
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 16, right: 8),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${cartState.totalItemCount} ITEM${cartState.totalItemCount > 1 ? 'S' : ''}',
+                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                                      ),
+                                      Text(
+                                        '${cartState.restaurantName ?? "Cart"} • ₹${cartState.totalAmount.toStringAsFixed(0)}',
+                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               const Padding(
                                 padding: EdgeInsets.only(right: 16),
                                 child: Row(
                                   children: [
-                                    Text('VIEW CART', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                    Text('VIEW CART', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                                     SizedBox(width: 4),
-                                    Icon(Icons.shopping_bag_outlined, color: Colors.white),
+                                    Icon(Icons.shopping_bag_outlined, color: Colors.white, size: 18),
                                   ],
                                 ),
                               ),
