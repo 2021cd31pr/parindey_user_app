@@ -6,7 +6,6 @@ import '../providers/app_providers.dart';
 import '../services/location_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/swiggy_address_modal.dart';
-import 'favourites_screen.dart';
 import 'help_support_screen.dart';
 import 'order_history_screen.dart';
 
@@ -390,51 +389,6 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  void _showPaymentsBottomSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Payment Methods', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
-                ],
-              ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.account_balance_wallet, color: Colors.purple, size: 28),
-                title: const Text('UPI Payment', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Google Pay, PhonePe, Paytm'),
-                trailing: const Icon(Icons.check_circle, color: Colors.green),
-                onTap: () => Navigator.pop(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.credit_card, color: Colors.blue, size: 28),
-                title: const Text('Saved Cards', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Visa, Mastercard, RuPay'),
-                onTap: () => Navigator.pop(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.money, color: Colors.green, size: 28),
-                title: const Text('Cash on Delivery', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Pay when food arrives'),
-                onTap: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
@@ -599,22 +553,6 @@ class ProfileScreen extends ConsumerWidget {
             onTap: () {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const OrderHistoryScreen()));
             },
-          ),
-          _buildMenuItem(
-            context,
-            Icons.favorite_border,
-            'Favourites',
-            'Your favourite restaurants',
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const FavouritesScreen()));
-            },
-          ),
-          _buildMenuItem(
-            context,
-            Icons.payment,
-            'Payments',
-            'Saved cards & UPI',
-            onTap: () => _showPaymentsBottomSheet(context),
           ),
           const SizedBox(height: 12),
           _buildMenuItem(

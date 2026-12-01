@@ -5,11 +5,13 @@ import 'package:geolocator/geolocator.dart';
 import '../models/city_model.dart';
 import '../models/restaurant_model.dart';
 import '../models/dish_model.dart';
+import '../models/recommendation_model.dart';
 import '../providers/app_providers.dart';
 import 'menu_screen.dart';
 import 'cart_screen.dart';
 import 'profile_screen.dart';
 import 'category_dishes_screen.dart';
+import 'recommended_feed_screen.dart';
 import '../widgets/floating_active_order_card.dart';
 import '../widgets/dish_details_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
@@ -69,13 +71,51 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final ScrollController _scrollController = ScrollController();
   int _visibleRestaurantCount = 10;
 
+  HomeRecommendationResponse? _homeRecommendations;
+  bool _isLoadingRecommendations = false;
+  bool _isVegOnlyFilter = false;
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initLocationAndCity();
+      _fetchHomeRecommendations();
     });
+  }
+
+  Future<void> _fetchHomeRecommendations() async {
+    if (_isLoadingRecommendations) return;
+    setState(() => _isLoadingRecommendations = true);
+
+    try {
+      final api = ref.read(userApiServiceProvider);
+      final selectedCity = ref.read(selectedCityProvider);
+
+      final recs = await api.getHomeRecommendations(
+        cityId: selectedCity?.id,
+        latitude: _userGpsPos?.latitude,
+        longitude: _userGpsPos?.longitude,
+        vegOnly: _isVegOnlyFilter,
+      );
+
+      if (mounted) {
+        setState(() {
+          _homeRecommendations = recs;
+          _isLoadingRecommendations = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingRecommendations = false);
+    }
+  }
+
+  void _toggleVegOnly(bool val) {
+    setState(() {
+      _isVegOnlyFilter = val;
+    });
+    _fetchHomeRecommendations();
   }
 
   @override
@@ -228,6 +268,326 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       }
     }
+  }
+
+  Widget _buildRecommendationDishCard(DishModel dish, {bool isLarge = false}) {
+    final cartState = ref.watch(cartProvider);
+    final cartItem = cartState.items[dish.id];
+    final itemQty = cartItem?.quantity ?? 0;
+    final rId = dish.restaurantId ?? 'd4afb18f-307c-4af2-9aa3-6085bfd8e7ea';
+    final rName = dish.restaurantName ?? 'Restaurant Partner';
+
+    return Container(
+      width: isLarge ? 210 : 170,
+      margin: const EdgeInsets.only(right: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[200]!),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          ref.read(userApiServiceProvider).trackDishEvent(dish.id, 'VIEW');
+          DishDetailsBottomSheet.show(
+            context,
+            dish,
+            restaurantId: rId,
+            restaurantName: rName,
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(10.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      height: 95,
+                      width: double.infinity,
+                      color: Colors.grey[100],
+                      child: (dish.imageUrl != null && dish.imageUrl!.isNotEmpty)
+                          ? Image.network(
+                              dish.imageUrl!,
+                              height: 95,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: Colors.grey[200],
+                                child: const Icon(Icons.fastfood, color: Colors.grey),
+                              ),
+                            )
+                          : Container(
+                              color: Colors.grey[200],
+                              child: const Icon(Icons.fastfood, color: Colors.grey),
+                            ),
+                    ),
+                  ),
+                  if (dish.reason != null && dish.reason!.isNotEmpty)
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFfc8019),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          dish.reason!,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 9),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    bottom: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: _buildVegIndicator(dish.isVeg),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                dish.name,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      rName,
+                      style: const TextStyle(color: Colors.grey, fontSize: 11),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (dish.rating != null && dish.rating! > 0) ...[
+                    const SizedBox(width: 4),
+                    const Icon(Icons.star, size: 12, color: Color(0xFF60b246)),
+                    Text(
+                      dish.rating!.toStringAsFixed(1),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.black87),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '₹${dish.price.toStringAsFixed(0)}',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black),
+                  ),
+                  itemQty == 0
+                      ? InkWell(
+                          onTap: () {
+                            ref.read(userApiServiceProvider).trackDishEvent(dish.id, 'CART_ADD');
+                            _onAddToCart(dish, rId, rName);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFF60b246)),
+                            ),
+                            child: const Text('ADD', style: TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 11)),
+                          ),
+                        )
+                      : Container(
+                          height: 24,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.green),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                onTap: () => ref.read(cartProvider.notifier).decrementQuantity(dish.id),
+                                child: const Icon(Icons.remove, size: 12, color: Colors.green),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: Text('$itemQty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.green)),
+                              ),
+                              InkWell(
+                                onTap: () => ref.read(cartProvider.notifier).incrementQuantity(dish.id),
+                                child: const Icon(Icons.add, size: 12, color: Colors.green),
+                              ),
+                            ],
+                          ),
+                        ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecommendationRail(String title, List<DishModel> dishes, {String? actionText, VoidCallback? onActionTap, bool isLarge = false}) {
+    if (dishes.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black87),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (actionText != null && onActionTap != null)
+                InkWell(
+                  onTap: onActionTap,
+                  child: Text(
+                    actionText,
+                    style: const TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 215,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: dishes.length,
+            itemBuilder: (context, index) {
+              return _buildRecommendationDishCard(dishes[index], isLarge: isLarge);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRecommendationsSection() {
+    final recs = _homeRecommendations;
+    final selectedCity = ref.watch(selectedCityProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (recs?.greeting != null && recs!.greeting!.isNotEmpty)
+                Expanded(
+                  child: Text(
+                    recs.greeting!,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Colors.black),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              else
+                const Expanded(
+                  child: Text(
+                    'Recommended For You ⭐',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black),
+                  ),
+                ),
+              InkWell(
+                onTap: () => _toggleVegOnly(!_isVegOnlyFilter),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: _isVegOnlyFilter ? Colors.green[50] : Colors.grey[100],
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: _isVegOnlyFilter ? Colors.green[700]! : Colors.grey[300]!,
+                      width: _isVegOnlyFilter ? 1.5 : 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildVegIndicator(true),
+                      const SizedBox(width: 6),
+                      Text(
+                        'VEG ONLY',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: _isVegOnlyFilter ? Colors.green[800] : Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (recs != null && recs.orderAgain.isNotEmpty)
+          _buildRecommendationRail('Order Again ↺', recs.orderAgain),
+        if (recs != null && recs.recommendedForYou.isNotEmpty)
+          _buildRecommendationRail(
+            'Recommended For You ⭐',
+            recs.recommendedForYou,
+            actionText: 'See All',
+            onActionTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => RecommendedFeedScreen(
+                    cityId: selectedCity?.id,
+                    latitude: _userGpsPos?.latitude,
+                    longitude: _userGpsPos?.longitude,
+                    vegOnly: _isVegOnlyFilter,
+                  ),
+                ),
+              );
+            },
+            isLarge: true,
+          ),
+        if (recs != null && recs.trendingNearYou.isNotEmpty)
+          _buildRecommendationRail('Trending Near You 🔥', recs.trendingNearYou),
+        if (recs != null && recs.greatDeals.isNotEmpty)
+          _buildRecommendationRail('Great Deals 🏷️', recs.greatDeals),
+        const SizedBox(height: 12),
+        Divider(thickness: 8, color: Colors.grey[100]),
+      ],
+    );
   }
 
   Widget _buildVegIndicator(bool isVeg) {
@@ -915,6 +1275,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
+
+            // Home Food Recommendation Engine Section (Placed JUST ABOVE Restaurants Section)
+            if (searchQuery.isEmpty)
+              SliverToBoxAdapter(
+                child: _buildRecommendationsSection(),
+              ),
 
             // Restaurants Section Header
             if (searchQuery.isEmpty)

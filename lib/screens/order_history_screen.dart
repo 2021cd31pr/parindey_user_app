@@ -1,22 +1,74 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/order_model.dart';
 import '../models/restaurant_model.dart';
 import '../providers/app_providers.dart';
+import 'cart_screen.dart';
 import 'order_tracking_screen.dart';
 
 class OrderHistoryScreen extends ConsumerWidget {
   const OrderHistoryScreen({super.key});
 
-  String _getRestaurantName(String? restaurantId, List<RestaurantModel> restaurants) {
-    if (restaurantId == null || restaurantId.isEmpty) return 'pranjal';
-    final match = restaurants.firstWhere(
-      (r) => r.id == restaurantId,
-      orElse: () => restaurants.isNotEmpty
-          ? restaurants.first
-          : RestaurantModel(id: restaurantId, name: 'pranjal', address: ''),
+  String _getRestaurantName(OrderResponse order, List<RestaurantModel> restaurants) {
+    if (order.restaurantName != null && order.restaurantName!.isNotEmpty) {
+      return order.restaurantName!;
+    }
+    if (order.restaurantId.isNotEmpty) {
+      final match = restaurants.firstWhere(
+        (r) => r.id == order.restaurantId,
+        orElse: () => RestaurantModel(id: order.restaurantId, name: 'Parindey Restaurant', address: 'Indore'),
+      );
+      return match.name;
+    }
+    return 'Parindey Restaurant';
+  }
+
+  String _getRestaurantAddress(OrderResponse order, List<RestaurantModel> restaurants) {
+    if (order.restaurantAddress != null && order.restaurantAddress!.isNotEmpty) {
+      return order.restaurantAddress!;
+    }
+    if (order.restaurantId.isNotEmpty) {
+      final match = restaurants.firstWhere(
+        (r) => r.id == order.restaurantId,
+        orElse: () => RestaurantModel(id: order.restaurantId, name: 'Parindey Restaurant', address: 'Main Market, Indore'),
+      );
+      return match.address;
+    }
+    return 'Main Market, Indore';
+  }
+
+  Widget _buildStatusBadge(String status) {
+    final s = status.toUpperCase();
+    Color bg = Colors.orange[50]!;
+    Color text = const Color(0xFFe65100);
+    String label = status.replaceAll('_', ' ');
+
+    if (s == 'DELIVERED') {
+      bg = Colors.green[50]!;
+      text = Colors.green[800]!;
+      label = 'Delivered 🟢';
+    } else if (s == 'CANCELLED') {
+      bg = Colors.red[50]!;
+      text = Colors.red[800]!;
+      label = 'Cancelled 🔴';
+    } else if (s == 'OUT_FOR_DELIVERY') {
+      label = 'Out for Delivery 🛵';
+    } else if (s == 'PREPARING') {
+      label = 'Cooking 👨‍🍳';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: text, fontWeight: FontWeight.bold, fontSize: 11),
+      ),
     );
-    return match.name;
   }
 
   @override
@@ -59,12 +111,13 @@ class OrderHistoryScreen extends ConsumerWidget {
             itemBuilder: (context, index) {
               final order = orders[index];
               final orderId = order.id.length > 8 ? order.id.substring(0, 8) : order.id;
-              final isCompleted = order.status == 'DELIVERED';
-              final restaurantName = _getRestaurantName(order.restaurantId, restaurants);
+              final rName = _getRestaurantName(order, restaurants);
+              final rAddress = _getRestaurantAddress(order, restaurants);
+              final isCancelled = order.status.toUpperCase() == 'CANCELLED';
 
               return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                margin: const EdgeInsets.only(bottom: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 elevation: 1,
                 color: Colors.white,
                 child: Padding(
@@ -72,15 +125,17 @@ class OrderHistoryScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Header Row
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(8),
+                            padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: Colors.orange[50],
-                              borderRadius: BorderRadius.circular(8),
+                              color: const Color(0xFFFFF3E0),
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.restaurant, color: Color(0xFFfc8019)),
+                            child: const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 24),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -88,52 +143,104 @@ class OrderHistoryScreen extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  restaurantName,
+                                  rName,
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Colors.black),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 2),
-                                Text('Order #$orderId', style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.w500)),
-                                Text('Address: ${order.deliveryAddress}', style: const TextStyle(color: Colors.grey, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text(rAddress, style: const TextStyle(color: Colors.grey, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                const SizedBox(height: 2),
+                                Text('Order #$orderId', style: const TextStyle(color: Colors.black54, fontSize: 12, fontWeight: FontWeight.w500)),
                               ],
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: isCompleted ? Colors.green[50] : Colors.orange[50],
-                              borderRadius: BorderRadius.circular(6),
-                            ),
+                          _buildStatusBadge(order.status),
+                        ],
+                      ),
+
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(height: 1),
+                      ),
+
+                      // Delivery Address
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined, size: 16, color: Colors.grey),
+                          const SizedBox(width: 6),
+                          Expanded(
                             child: Text(
-                              order.status,
-                              style: TextStyle(
-                                color: isCompleted ? Colors.green[800] : const Color(0xFFe65100),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                              ),
+                              'Delivered to: ${order.deliveryAddress}',
+                              style: const TextStyle(color: Colors.black87, fontSize: 12),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ),
-                      const Divider(height: 24),
+
+                      const SizedBox(height: 14),
+
+                      // Bottom Action Row
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Total: ₹${order.totalAmount.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFfc8019),
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            ),
-                            icon: const Icon(Icons.map, size: 16, color: Colors.white),
-                            label: const Text('TRACK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => OrderTrackingScreen(order: order),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Total Amount', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                              Text(
+                                '₹${order.totalAmount.toStringAsFixed(0)}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.black),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFFfc8019),
+                                  side: const BorderSide(color: Color(0xFFfc8019)),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                 ),
-                              );
-                            },
+                                icon: const Icon(Icons.navigation_outlined, size: 16),
+                                label: const Text('TRACK', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => OrderTrackingScreen(orderId: order.id, order: order),
+                                    ),
+                                  );
+                                },
+                              ),
+                              if (!isCancelled) ...[
+                                const SizedBox(width: 8),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF60b246),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                  ),
+                                  icon: const Icon(Icons.refresh, size: 16, color: Colors.white),
+                                  label: const Text('REORDER', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                                  onPressed: () {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Reordering from $rName...'),
+                                        backgroundColor: const Color(0xFF60b246),
+                                      ),
+                                    );
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(builder: (_) => const CartScreen()),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ],
                           ),
                         ],
                       ),

@@ -93,7 +93,6 @@ class _AddressSelectionSheet extends ConsumerWidget {
           // Add New Address Button
           InkWell(
             onTap: () async {
-              Navigator.pop(context);
               final newAddr = await SwiggyAddressModal.showFormSheet(context, ref);
               if (newAddr != null) {
                 ref.read(selectedAddressProvider.notifier).selectAddress(newAddr);
@@ -201,7 +200,6 @@ class _AddressSelectionSheet extends ConsumerWidget {
                                     padding: EdgeInsets.zero,
                                     icon: const Icon(Icons.edit_outlined, size: 18, color: Colors.grey),
                                     onPressed: () async {
-                                      Navigator.pop(context);
                                       final updated = await SwiggyAddressModal.showFormSheet(context, ref, addressToEdit: addr);
                                       if (updated != null) {
                                         ref.read(selectedAddressProvider.notifier).selectAddress(updated);

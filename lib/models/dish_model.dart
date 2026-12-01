@@ -14,6 +14,9 @@ class DishModel {
   final String? discountBadge;
   final bool available;
   final int? ordersCount;
+  final String? reason;
+  final double? rating;
+  final double? distanceKm;
 
   DishModel({
     required this.id,
@@ -31,6 +34,9 @@ class DishModel {
     this.discountBadge,
     this.available = true,
     this.ordersCount,
+    this.reason,
+    this.rating,
+    this.distanceKm,
   });
 
   static String? _parseImageUrl(dynamic url) {
@@ -86,6 +92,9 @@ class DishModel {
       discountBadge: badge,
       available: json['available'] as bool? ?? true,
       ordersCount: (json['ordersCount'] as num?)?.toInt(),
+      reason: json['reason']?.toString(),
+      rating: (json['rating'] as num?)?.toDouble() ?? (json['restaurantRating'] as num?)?.toDouble(),
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? (json['distance'] as num?)?.toDouble(),
     );
   }
 }

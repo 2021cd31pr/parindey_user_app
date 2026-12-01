@@ -11,6 +11,7 @@ import '../models/dish_model.dart';
 import '../models/combo_model.dart';
 import '../models/order_model.dart';
 import '../models/saved_address_model.dart';
+import '../models/recommendation_model.dart';
 
 import 'storage_service.dart';
 
@@ -873,6 +874,86 @@ class UserApiService {
     } catch (e) {
       if (e is UserApiException) rethrow;
       throw UserApiException('Failed to set default address: $e');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. HOME SCREEN RECOMMENDATION ENGINE
+  // ---------------------------------------------------------------------------
+
+  /// GET /api/v1/customer/home/recommendations
+  Future<HomeRecommendationResponse> getHomeRecommendations({
+    String? cityId,
+    double? latitude,
+    double? longitude,
+    bool vegOnly = false,
+  }) async {
+    try {
+      final queryParams = <String>[];
+      if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
+      if (latitude != null) queryParams.add('latitude=$latitude');
+      if (longitude != null) queryParams.add('longitude=$longitude');
+      if (vegOnly) queryParams.add('vegOnly=true');
+
+      final queryString = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
+      final url = Uri.parse('$baseUrl/api/v1/customer/home/recommendations$queryString');
+      final headers = await _getHeaders(requireAuth: true);
+
+      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final responseData = _handleResponse(response);
+
+      if (responseData is Map<String, dynamic>) {
+        return HomeRecommendationResponse.fromJson(responseData);
+      }
+      return HomeRecommendationResponse();
+    } catch (e) {
+      if (kDebugMode) print('getHomeRecommendations error: $e');
+      return HomeRecommendationResponse();
+    }
+  }
+
+  /// GET /api/v1/customer/dishes/recommended?page=0&size=20
+  Future<List<DishModel>> getRecommendedDishesPaginated({
+    String? cityId,
+    double? latitude,
+    double? longitude,
+    bool vegOnly = false,
+    int page = 0,
+    int size = 20,
+  }) async {
+    try {
+      final queryParams = <String>['page=$page', 'size=$size'];
+      if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
+      if (latitude != null) queryParams.add('latitude=$latitude');
+      if (longitude != null) queryParams.add('longitude=$longitude');
+      if (vegOnly) queryParams.add('vegOnly=true');
+
+      final url = Uri.parse('$baseUrl/api/v1/customer/dishes/recommended?${queryParams.join('&')}');
+      final headers = await _getHeaders(requireAuth: true);
+
+      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final responseData = _handleResponse(response);
+
+      if (responseData is List) {
+        return responseData.map((e) => DishModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) print('getRecommendedDishesPaginated error: $e');
+      return [];
+    }
+  }
+
+  /// POST /api/v1/customer/dishes/{dishId}/track?eventType=VIEW or CART_ADD
+  Future<void> trackDishEvent(String dishId, String eventType) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/customer/dishes/$dishId/track?eventType=$eventType');
+      final headers = await _getHeaders(requireAuth: true);
+
+      // Fire and forget
+      http.post(url, headers: headers).catchError((_) => http.Response('', 500));
+    } catch (e) {
+      if (kDebugMode) print('trackDishEvent error: $e');
     }
   }
 }
