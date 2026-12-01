@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/auth_model.dart';
 import '../providers/app_providers.dart';
 import '../services/user_api_service.dart';
 
@@ -119,7 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _sendOTP() async {
     final phone = _cleanPhone;
 
-    // Fix for Bug 05: Explicit 10-digit mobile number validation
+    // 1. Phone number validation
     if (phone.length != 10) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -140,7 +141,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    // Sign Up validations if on Sign Up tab (Tab 1)
+    // 2. Sign Up validations if on Sign Up tab (Tab 1)
     if (_selectedTabIndex == 1) {
       final name = _signUpNameController.text;
       final email = _signUpEmailController.text;
@@ -170,47 +171,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     try {
       final api = ref.read(userApiServiceProvider);
-
-      // Check user existence in database for smart direction
-      final exists = await api.checkUserExists(phone);
-
-      // Fix for Bug 02 & 03: Auto-switch to Signup tab if number is not registered on Login tab
-      if (_selectedTabIndex == 0 && !exists) {
-        setState(() {
-          _selectedTabIndex = 1;
-          _isLoading = false;
-        });
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Mobile number not registered! Please enter your name to Sign Up.'),
-              backgroundColor: Color(0xFFfc8019),
-              duration: Duration(seconds: 4),
-            ),
-          );
-        }
-        return;
-      }
-
-      // Fix for Bug 06: If user is on Signup tab and number exists, notify and continue directly to OTP without tab switching glitch
-      if (_selectedTabIndex == 1 && exists) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Account already exists! Proceeding with OTP verification.'),
-              backgroundColor: Color(0xFFfc8019),
-              duration: Duration(seconds: 3),
-            ),
-          );
-        }
-      }
-
-      // Fix for Bug 08 & 09: Clear OTP input field when requesting a new OTP
       _otpController.clear();
 
-      // Send OTP
-      await api.sendOtp(phone);
+      if (_selectedTabIndex == 1) {
+        // Sign-Up Tab -> Send Signup OTP
+        await api.sendSignupOtp(phone);
+      } else {
+        // Login Tab -> Send Login OTP
+        try {
+          await api.sendOtp(phone);
+        } catch (e) {
+          // If HTTP 404 (User is a new user, please sign up first), redirect automatically to Sign-Up!
+          if (e is UserApiException && (e.statusCode == 404 || e.message.toLowerCase().contains('sign up') || e.message.toLowerCase().contains('new user'))) {
+            setState(() {
+              _selectedTabIndex = 1;
+              _isLoading = false;
+            });
+
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text("Looks like you're new here! Please enter your full name to sign up."),
+                  backgroundColor: Color(0xFFfc8019),
+                  duration: Duration(seconds: 4),
+                ),
+              );
+            }
+            return;
+          } else {
+            rethrow;
+          }
+        }
+      }
+
       setState(() {
         _otpSent = true;
         _isLoading = false;
@@ -238,7 +231,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _verifyOTP() async {
     final otp = _otpController.text.trim();
 
-    // Fix for Bug 07: Clear 6-digit OTP validation error message
     if (otp.length != 6 || !RegExp(r'^\d{6}$').hasMatch(otp)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -254,34 +246,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final phone = _cleanPhone;
       final api = ref.read(userApiServiceProvider);
-      final authResponse = await api.verifyOtp(phone, otp, requestedRole: 'ROLE_CUSTOMER');
+      AuthResponse authResponse;
 
-      final name = _signUpNameController.text.trim();
-      final email = _signUpEmailController.text.trim();
-      final address = _signUpAddressController.text.trim();
+      if (_selectedTabIndex == 1) {
+        // Sign-Up flow -> POST /api/v1/auth/signup
+        final name = _signUpNameController.text.trim();
+        authResponse = await api.signup(phone: phone, otp: otp, fullName: name);
 
-      ref.read(authProvider.notifier).setLoggedIn(
-            authResponse,
-            name: name.isNotEmpty ? name : authResponse.fullName,
-            email: email.isNotEmpty ? email : null,
-            address: address.isNotEmpty ? address : null,
-          );
+        final email = _signUpEmailController.text.trim();
+        final address = _signUpAddressController.text.trim();
+
+        ref.read(authProvider.notifier).setLoggedIn(
+              authResponse,
+              name: name,
+              email: email.isNotEmpty ? email : null,
+              address: address.isNotEmpty ? address : null,
+            );
+      } else {
+        // Login flow -> POST /api/v1/auth/verify-otp
+        authResponse = await api.verifyOtp(phone, otp, requestedRole: 'ROLE_CUSTOMER');
+
+        ref.read(authProvider.notifier).setLoggedIn(
+              authResponse,
+              name: authResponse.fullName,
+            );
+      }
 
       setState(() => _isLoading = false);
 
-      // Fix for Bug 02 & 03: New users redirected directly to Signup Completion Screen (/signup-profile)
       final bool isNew = authResponse.isNewUser == true ||
           authResponse.fullName == null ||
           authResponse.fullName!.trim().isEmpty ||
           authResponse.fullName == 'null';
 
       if (mounted) {
-        if (isNew) {
+        if (isNew && _selectedTabIndex != 1) {
           Navigator.pushReplacementNamed(context, '/signup-profile');
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Welcome back to Parindey Foods!'),
+              content: Text('Welcome to Parindey Foods!'),
               backgroundColor: Color(0xFF60b246),
             ),
           );

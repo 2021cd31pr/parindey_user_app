@@ -79,6 +79,18 @@ class UserApiService {
       final body = jsonEncode({'phone': phone});
 
       final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+
+      if (response.statusCode == 404) {
+        String msg = 'User is a new user, please sign up first';
+        try {
+          final errJson = jsonDecode(response.body);
+          if (errJson is Map && errJson['message'] != null) {
+            msg = errJson['message'];
+          }
+        } catch (_) {}
+        throw UserApiException(msg, statusCode: 404);
+      }
+
       _handleResponse(response);
       return true;
     } on TimeoutException {
@@ -86,6 +98,70 @@ class UserApiService {
     } catch (e) {
       if (e is UserApiException) rethrow;
       throw UserApiException('Failed to send OTP: $e');
+    }
+  }
+
+  /// Send OTP for Signup
+  /// POST /api/v1/auth/signup/send-otp
+  Future<bool> sendSignupOtp(String phone) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/auth/signup/send-otp');
+      final headers = await _getHeaders();
+      final body = jsonEncode({'phone': phone});
+
+      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      _handleResponse(response);
+      return true;
+    } on TimeoutException {
+      throw UserApiException('Request timed out. Please check your internet connection.');
+    } catch (e) {
+      if (e is UserApiException) rethrow;
+      throw UserApiException('Failed to send signup OTP: $e');
+    }
+  }
+
+  /// Complete Signup with OTP & Full Name
+  /// POST /api/v1/auth/signup
+  Future<AuthResponse> signup({
+    required String phone,
+    required String otp,
+    required String fullName,
+    String requestedRole = 'ROLE_CUSTOMER',
+  }) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/auth/signup');
+      final headers = await _getHeaders();
+      final body = jsonEncode({
+        'phone': phone,
+        'otp': otp,
+        'fullName': fullName.trim(),
+        'requestedRole': requestedRole,
+      });
+
+      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final responseData = _handleResponse(response);
+
+      final authResponse = AuthResponse.fromJson(responseData as Map<String, dynamic>, fallbackPhone: phone);
+
+      // Save credentials to StorageService
+      await StorageService.setString('accessToken', authResponse.accessToken);
+      await StorageService.setString('refreshToken', authResponse.refreshToken);
+      await StorageService.setString('userPhone', authResponse.phone.isNotEmpty ? authResponse.phone : phone);
+      if (fullName.trim().isNotEmpty) {
+        await StorageService.setString('userName', fullName.trim());
+      } else if (authResponse.fullName != null && authResponse.fullName!.isNotEmpty) {
+        await StorageService.setString('userName', authResponse.fullName!);
+      }
+      if (authResponse.userId.isNotEmpty) {
+        await StorageService.setString('userId', authResponse.userId);
+      }
+
+      return authResponse;
+    } on TimeoutException {
+      throw UserApiException('Signup timed out. Please try again.');
+    } catch (e) {
+      if (e is UserApiException) rethrow;
+      throw UserApiException('Failed to complete signup: $e');
     }
   }
 
@@ -131,6 +207,9 @@ class UserApiService {
       await StorageService.setString('accessToken', authResponse.accessToken);
       await StorageService.setString('refreshToken', authResponse.refreshToken);
       await StorageService.setString('userPhone', authResponse.phone.isNotEmpty ? authResponse.phone : phone);
+      if (authResponse.fullName != null && authResponse.fullName!.isNotEmpty) {
+        await StorageService.setString('userName', authResponse.fullName!);
+      }
       if (authResponse.userId.isNotEmpty) {
         await StorageService.setString('userId', authResponse.userId);
       }
