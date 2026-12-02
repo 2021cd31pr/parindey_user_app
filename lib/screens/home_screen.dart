@@ -40,20 +40,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Position? _userGpsPos;
 
   Map<String, String> _calculateRealDistanceAndDeliveryTime(RestaurantModel restaurant) {
-    double userLat = 22.7196; // default Indore center lat
-    double userLng = 75.8577; // default Indore center lng
+    final selectedAddress = ref.watch(selectedAddressProvider);
+    final savedAddresses = ref.watch(savedAddressesProvider);
+    final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-    if (_userGpsPos != null) {
-      userLat = _userGpsPos!.latitude;
-      userLng = _userGpsPos!.longitude;
-    }
+    double userLat = activeAddress?.latitude ?? _userGpsPos?.latitude ?? 22.7196;
+    double userLng = activeAddress?.longitude ?? _userGpsPos?.longitude ?? 75.8577;
 
     final double shopLat = restaurant.latitude ?? (22.7196 + ((restaurant.id.hashCode.abs() % 40) - 20) * 0.0015);
     final double shopLng = restaurant.longitude ?? (75.8577 + ((restaurant.id.hashCode.abs() % 40) - 20) * 0.0015);
 
     final meters = Geolocator.distanceBetween(userLat, userLng, shopLat, shopLng);
     double distanceKm = meters / 1000.0;
-    if (distanceKm < 0.8) distanceKm = 1.2;
+    if (distanceKm < 0.5) distanceKm = 0.8;
 
     // Driving time @ ~24 km/h (2.5 mins per km) + 10 mins kitchen food preparation
     final int drivingMinutes = (distanceKm * 2.5).ceil();
