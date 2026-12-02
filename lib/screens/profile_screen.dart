@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/auth_model.dart';
+import '../models/saved_address_model.dart';
 import '../providers/app_providers.dart';
 import '../services/location_service.dart';
 import '../services/storage_service.dart';
@@ -224,11 +225,29 @@ class ProfileScreen extends ConsumerWidget {
 
                           final fullAddr = parts.isNotEmpty ? parts.join(', ') : '';
 
-                          await StorageService.setString('userHouseNo', h);
-                          await StorageService.setString('userStreetArea', s);
-                          await StorageService.setString('userLandmark', l);
-                          await StorageService.setString('userCityState', c);
-                          await StorageService.setString('userPincode', p);
+                          final api = ref.read(userApiServiceProvider);
+                          final String newName = nameController.text.trim();
+
+                          if (newName.isNotEmpty) {
+                            try {
+                              await api.updateProfile(newName);
+                            } catch (_) {}
+                          }
+
+                          if (fullAddr.isNotEmpty) {
+                            final newAddr = SavedAddressModel(
+                              id: '',
+                              label: 'HOME',
+                              houseFlatNo: h,
+                              landmark: l,
+                              fullAddress: fullAddr,
+                              receiverName: newName.isNotEmpty ? newName : (authState.name ?? 'User'),
+                              receiverPhone: phoneController.text.trim(),
+                              isDefault: true,
+                            );
+                            await ref.read(savedAddressesProvider.notifier).addAddress(newAddr);
+                          }
+
                           await StorageService.setString('userAddress', fullAddr);
 
                           final dummyAuth = AuthResponse(
@@ -241,7 +260,7 @@ class ProfileScreen extends ConsumerWidget {
 
                           ref.read(authProvider.notifier).setLoggedIn(
                                 dummyAuth,
-                                name: nameController.text.trim(),
+                                name: newName,
                                 email: authState.email,
                                 address: fullAddr,
                               );
