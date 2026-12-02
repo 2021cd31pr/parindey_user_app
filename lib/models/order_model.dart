@@ -10,6 +10,9 @@ class OrderRequest {
   final String paymentMethod;
   final double totalAmount;
   final List<CartItemModel> items;
+  final String? couponCode;
+  final bool applyCoupon;
+  final bool useServerPricing;
 
   OrderRequest({
     required this.restaurantId,
@@ -21,6 +24,9 @@ class OrderRequest {
     this.paymentMethod = 'ONLINE',
     required this.totalAmount,
     required this.items,
+    this.couponCode,
+    this.applyCoupon = true,
+    this.useServerPricing = true,
   });
 
   Map<String, dynamic> toJson() {
@@ -40,6 +46,9 @@ class OrderRequest {
       'paymentMethod': paymentMethod,
       'totalAmount': totalAmount,
       'items': items.map((item) => item.toOrderItemJson()).toList(),
+      if (couponCode != null && couponCode!.isNotEmpty) 'couponCode': couponCode,
+      'applyCoupon': applyCoupon,
+      'useServerPricing': useServerPricing,
     };
   }
 }
@@ -70,14 +79,25 @@ class OrderResponse {
   final DateTime? createdAt;
   final List<dynamic>? items;
 
-  // ⏱️ NEW TIMER & STATUS TRACKING FIELDS
+  // ⏱️ TIMER & STATUS TRACKING FIELDS
   final int prepTimeMinutes;          
   final DateTime? prepEndsAt;         
   final int prepExtendedCount;        
   final DateTime? acceptedAt;         
   final DateTime? pickupArrivedAt;    
   final DateTime? pickedUpAt;         
-  final int remainingPrepSeconds;     
+  final int remainingPrepSeconds;
+
+  // 💰 LIVE BILL BREAKDOWN FIELDS FROM BACKEND
+  final double foodSubtotal;
+  final double packagingCharge;
+  final double deliveryFee;
+  final double longDistanceFee;
+  final double platformFee;
+  final double gstAmount;
+  final double couponDiscount;
+  final String? appliedCouponCode;
+  final double distanceKm;
 
   OrderResponse({
     required this.id,
@@ -111,9 +131,27 @@ class OrderResponse {
     this.pickupArrivedAt,
     this.pickedUpAt,
     this.remainingPrepSeconds = 0,
+    this.foodSubtotal = 0.0,
+    this.packagingCharge = 0.0,
+    this.deliveryFee = 0.0,
+    this.longDistanceFee = 0.0,
+    this.platformFee = 8.0,
+    this.gstAmount = 0.0,
+    this.couponDiscount = 0.0,
+    this.appliedCouponCode,
+    this.distanceKm = 0.0,
   });
 
   factory OrderResponse.fromJson(Map<String, dynamic> json) {
+    double total = (json['totalAmount'] as num?)?.toDouble() ?? (json['grandTotal'] as num?)?.toDouble() ?? 0.0;
+    double subtotal = (json['foodSubtotal'] as num?)?.toDouble() ?? (json['subtotal'] as num?)?.toDouble() ?? total;
+    double pkg = (json['packagingCharge'] as num?)?.toDouble() ?? 0.0;
+    double del = (json['deliveryFee'] as num?)?.toDouble() ?? (json['baseDeliveryFee'] as num?)?.toDouble() ?? 0.0;
+    double longDel = (json['longDistanceFee'] as num?)?.toDouble() ?? 0.0;
+    double plat = (json['platformFee'] as num?)?.toDouble() ?? 8.0;
+    double gst = (json['gstAmount'] as num?)?.toDouble() ?? (json['gst'] as num?)?.toDouble() ?? 0.0;
+    double cDiscount = (json['couponDiscount'] as num?)?.toDouble() ?? (json['discount'] as num?)?.toDouble() ?? 0.0;
+
     return OrderResponse(
       id: json['id']?.toString() ?? json['orderId']?.toString() ?? '',
       restaurantId: json['restaurantId']?.toString() ?? '',
@@ -123,7 +161,7 @@ class OrderResponse {
       restaurantLatitude: (json['restaurantLatitude'] as num?)?.toDouble(),
       restaurantLongitude: (json['restaurantLongitude'] as num?)?.toDouble(),
       status: json['status']?.toString() ?? 'PLACED',
-      totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0.0,
+      totalAmount: total,
       customerName: json['customerName']?.toString() ?? '',
       customerPhone: json['customerPhone']?.toString() ?? '',
       deliveryAddress: json['deliveryAddress']?.toString() ?? '',
@@ -146,6 +184,15 @@ class OrderResponse {
       pickupArrivedAt: json['pickupArrivedAt'] != null ? DateTime.tryParse(json['pickupArrivedAt']) : null,
       pickedUpAt: json['pickedUpAt'] != null ? DateTime.tryParse(json['pickedUpAt']) : null,
       remainingPrepSeconds: (json['remainingPrepSeconds'] as num?)?.toInt() ?? 0,
+      foodSubtotal: subtotal,
+      packagingCharge: pkg,
+      deliveryFee: del,
+      longDistanceFee: longDel,
+      platformFee: plat,
+      gstAmount: gst,
+      couponDiscount: cDiscount,
+      appliedCouponCode: json['appliedCouponCode']?.toString() ?? json['couponCode']?.toString(),
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
     );
   }
 }

@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 
 import '../models/order_model.dart';
 import '../models/restaurant_model.dart';
+import '../models/pricing_quote_model.dart';
+import '../models/coupon_model.dart';
 import '../providers/app_providers.dart';
 import '../services/location_service.dart';
 import '../services/storage_service.dart';
@@ -38,10 +40,58 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   double? _latitude;
   double? _longitude;
 
+  PricingQuoteResponse? _pricingQuote;
+  bool _isLoadingQuote = false;
+  String? _selectedCouponCode;
+
   @override
   void initState() {
     super.initState();
     _loadSavedUserData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fetchPricingQuote();
+    });
+  }
+
+  Future<void> _fetchPricingQuote() async {
+    final cartState = ref.read(cartProvider);
+    if (cartState.restaurantId == null || cartState.items.isEmpty) {
+      if (mounted) setState(() => _pricingQuote = null);
+      return;
+    }
+
+    if (mounted) setState(() => _isLoadingQuote = true);
+
+    try {
+      final api = ref.read(userApiServiceProvider);
+      final savedAddresses = ref.read(savedAddressesProvider);
+      final selectedAddress = ref.read(selectedAddressProvider);
+      final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
+
+      final double? lat = activeAddress?.latitude ?? _latitude;
+      final double? lng = activeAddress?.longitude ?? _longitude;
+
+      final quote = await api.getPricingQuote(
+        restaurantId: cartState.restaurantId!,
+        foodSubtotal: cartState.itemTotal,
+        deliveryLatitude: lat,
+        deliveryLongitude: lng,
+        couponCode: _selectedCouponCode,
+        autoApplyBestCoupon: true,
+      );
+
+      if (mounted) {
+        setState(() {
+          _pricingQuote = quote;
+          if (quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty) {
+            _selectedCouponCode = quote.appliedCouponCode;
+          }
+          _isLoadingQuote = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingQuote = false);
+    }
   }
 
   @override
@@ -279,6 +329,285 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     }
   }
 
+  Widget _buildUpsellProgressBanner(PricingQuoteResponse quote) {
+    final String? couponMsg = quote.couponUpsellMessage;
+    final String? freeDelMsg = quote.freeDeliveryMessage;
+
+    if (couponMsg == null && freeDelMsg == null && quote.amountNeededForNextCoupon <= 0 && quote.amountNeededForFreeDelivery <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    double progress = 1.0;
+    if (quote.nextCouponMinOrder > 0) {
+      progress = (quote.foodSubtotal / quote.nextCouponMinOrder).clamp(0.0, 1.0);
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.orange[50],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.orange[200]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.local_offer, color: Color(0xFFfc8019), size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  couponMsg ?? freeDelMsg ?? 'Unlock extra savings on your order!',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
+                ),
+              ),
+            ],
+          ),
+          if (quote.nextCouponMinOrder > 0 && quote.amountNeededForNextCoupon > 0) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: progress,
+                backgroundColor: Colors.orange[100],
+                color: const Color(0xFFfc8019),
+                minHeight: 6,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Add ₹${quote.amountNeededForNextCoupon.toStringAsFixed(0)} more items',
+                  style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  'Unlock ₹${quote.nextCouponDiscount.toStringAsFixed(0)} OFF (${quote.nextCouponCode ?? "PARINDEY"})',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildServiceabilityWarning(PricingQuoteResponse quote) {
+    if (quote.serviceable) return const SizedBox.shrink();
+
+    final String message = quote.serviceabilityMessage ??
+        'Delivery address is ${quote.distanceKm.toStringAsFixed(1)} km away, which exceeds our max delivery radius of ${quote.maxDeliveryRadiusKm.toStringAsFixed(1)} km.';
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.red[50],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.red[200]!),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: Colors.red, size: 24),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Location Unserviceable 🛑',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.red),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  message,
+                  style: const TextStyle(color: Colors.black87, fontSize: 12, height: 1.3),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCouponsBottomSheet(PricingQuoteResponse quote) async {
+    final cartState = ref.read(cartProvider);
+    if (cartState.restaurantId == null) return;
+
+    final api = ref.read(userApiServiceProvider);
+    final coupons = await api.getAvailableCoupons(
+      restaurantId: cartState.restaurantId!,
+      foodSubtotal: cartState.itemTotal,
+    );
+
+    final displayCoupons = coupons.isNotEmpty ? coupons : quote.availableCoupons;
+
+    if (!mounted) return;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) {
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Apply Coupon & Offers 🏷️', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                  ],
+                ),
+                if (quote.commissionGapPercent > 0) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.green[50],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '🎉 Extra ${quote.commissionGapPercent.toStringAsFixed(0)}% savings vs other food delivery apps!',
+                      style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                const Divider(),
+                const SizedBox(height: 8),
+
+                if (displayCoupons.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24.0),
+                    child: Center(child: Text('No coupons available right now')),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: displayCoupons.length,
+                      itemBuilder: (context, index) {
+                        final coupon = displayCoupons[index];
+                        final isApplied = quote.appliedCouponCode == coupon.code;
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: coupon.unlocked ? Colors.white : Colors.grey[50],
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isApplied
+                                  ? const Color(0xFF60b246)
+                                  : (coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey[300]!),
+                              width: isApplied ? 2.0 : 1.0,
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: coupon.unlocked ? Colors.orange[50] : Colors.grey[200],
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Icon(
+                                  coupon.unlocked ? Icons.local_offer : Icons.lock_outline,
+                                  color: coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          coupon.code,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 15,
+                                            color: coupon.unlocked ? Colors.black : Colors.grey[700],
+                                          ),
+                                        ),
+                                        if (isApplied) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(4)),
+                                            child: const Text('APPLIED', style: TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 10)),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      coupon.description.isNotEmpty ? coupon.description : 'Get ₹${coupon.discountAmount.toStringAsFixed(0)} OFF on min order ₹${coupon.minOrderAmount.toStringAsFixed(0)}',
+                                      style: const TextStyle(color: Colors.black54, fontSize: 12),
+                                    ),
+                                    if (!coupon.unlocked && coupon.amountToAdd > 0)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Text(
+                                          'Add ₹${coupon.amountToAdd.toStringAsFixed(0)} more items to unlock',
+                                          style: const TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.bold, fontSize: 11),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (coupon.unlocked)
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isApplied ? Colors.red[50] : const Color(0xFFfc8019),
+                                    foregroundColor: isApplied ? Colors.red : Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                  onPressed: () {
+                                    Navigator.pop(context);
+                                    if (isApplied) {
+                                      setState(() => _selectedCouponCode = null);
+                                    } else {
+                                      setState(() => _selectedCouponCode = coupon.code);
+                                    }
+                                    _fetchPricingQuote();
+                                  },
+                                  child: Text(isApplied ? 'REMOVE' : 'APPLY', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String _getFormattedFullAddress() {
     final parts = <String>[];
     final h = _houseNoController.text.trim();
@@ -444,6 +773,17 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       return;
     }
 
+    final quote = _pricingQuote;
+    if (quote != null && !quote.serviceable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(quote.serviceabilityMessage ?? 'Delivery address is out of max delivery range'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     final double finalLat = activeAddress?.latitude ?? _latitude ?? 22.7196;
     final double finalLng = activeAddress?.longitude ?? _longitude ?? 75.8577;
 
@@ -458,8 +798,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         latitude: finalLat,
         longitude: finalLng,
         paymentMethod: 'ONLINE',
-        totalAmount: computedTotal,
+        totalAmount: quote?.grandTotal ?? computedTotal,
         items: cartState.items.values.toList(),
+        couponCode: _selectedCouponCode ?? quote?.appliedCouponCode,
+        applyCoupon: true,
+        useServerPricing: true,
       );
 
       final api = ref.read(userApiServiceProvider);
@@ -496,26 +839,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   @override
   Widget build(BuildContext context) {
     final cartState = ref.watch(cartProvider);
-    final restaurantsAsync = ref.watch(restaurantsProvider);
-    final restaurants = restaurantsAsync.value ?? [];
+    final savedAddresses = ref.watch(savedAddressesProvider);
+    final selectedAddress = ref.watch(selectedAddressProvider);
+    final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-    final RestaurantModel? currentShop = cartState.restaurantId != null
-        ? restaurants.firstWhere(
-          (r) => r.id == cartState.restaurantId,
-      orElse: () => RestaurantModel(
-        id: cartState.restaurantId!,
-        name: cartState.restaurantName ?? 'Restaurant',
-        address: 'Indore',
-        latitude: 22.7196,
-        longitude: 75.8577,
-      ),
-    )
-        : null;
-
-    final distanceKm = _calculateDistanceInKm(currentShop);
-    final computedDeliveryFee = _calculateDeliveryFee(distanceKm);
-    final computedTaxes = cartState.itemTotal * 0.05;
-    final grandTotal = cartState.itemTotal + computedDeliveryFee + computedTaxes;
+    final quote = _pricingQuote ?? PricingQuoteResponse(foodSubtotal: cartState.itemTotal, grandTotal: cartState.itemTotal + 35.0 + 8.0 + (cartState.itemTotal * 0.05));
+    final bool isUnserviceable = quote.serviceable == false;
 
     if (cartState.items.isEmpty) {
       return Scaffold(
@@ -564,7 +893,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             Container(
               color: Colors.white,
               padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 12),
+              margin: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
                   const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 28),
@@ -585,13 +914,15 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               ),
             ),
 
-            // Swiggy-Exact Delivery Address Summary Card
+            // Upsell Progress Banner (Coupon / Free Delivery)
+            if (_pricingQuote != null) _buildUpsellProgressBanner(_pricingQuote!),
+
+            // Serviceability Warning Banner
+            if (_pricingQuote != null && !quote.serviceable) _buildServiceabilityWarning(_pricingQuote!),
+
+            // Delivery Address Summary Card
             Builder(
               builder: (context) {
-                final savedAddresses = ref.watch(savedAddressesProvider);
-                final selectedAddress = ref.watch(selectedAddressProvider);
-                final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
-
                 final String displayLabel = activeAddress != null ? activeAddress.label.toUpperCase() : 'HOME';
                 final String displayFullAddr = activeAddress != null ? activeAddress.fullAddress : _getFormattedFullAddress();
                 final String displayContact = activeAddress != null
@@ -651,7 +982,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: () => _showAddressEditBottomSheet(),
+                            onPressed: () async {
+                              await SwiggyAddressModal.showSelectionSheet(context, ref);
+                              _fetchPricingQuote();
+                            },
                             child: const Text('CHANGE', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
                           ),
                         ],
@@ -660,7 +994,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       const Divider(height: 1),
                       const SizedBox(height: 12),
                       InkWell(
-                        onTap: () => _showAddressEditBottomSheet(),
+                        onTap: () async {
+                          await SwiggyAddressModal.showSelectionSheet(context, ref);
+                          _fetchPricingQuote();
+                        },
                         child: Row(
                           children: [
                             const Icon(Icons.person_outline, size: 16, color: Colors.grey),
@@ -681,7 +1018,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               },
             ),
 
-            // Order Items
+            // Order Items List
             Container(
               color: Colors.white,
               padding: const EdgeInsets.all(16),
@@ -694,7 +1031,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     children: [
                       const Text('Your Items', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       TextButton(
-                        onPressed: () => ref.read(cartProvider.notifier).clearCart(),
+                        onPressed: () {
+                          ref.read(cartProvider.notifier).clearCart();
+                          _fetchPricingQuote();
+                        },
                         child: const Text('Clear Cart', style: TextStyle(color: Colors.red)),
                       )
                     ],
@@ -731,14 +1071,20 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                                   padding: EdgeInsets.zero,
                                   icon: const Icon(Icons.remove, size: 16, color: Colors.green),
-                                  onPressed: () => ref.read(cartProvider.notifier).decrementQuantity(item.dishId),
+                                  onPressed: () {
+                                    ref.read(cartProvider.notifier).decrementQuantity(item.dishId);
+                                    _fetchPricingQuote();
+                                  },
                                 ),
                                 Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
                                 IconButton(
                                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                                   padding: EdgeInsets.zero,
                                   icon: const Icon(Icons.add, size: 16, color: Colors.green),
-                                  onPressed: () => ref.read(cartProvider.notifier).incrementQuantity(item.dishId),
+                                  onPressed: () {
+                                    ref.read(cartProvider.notifier).incrementQuantity(item.dishId);
+                                    _fetchPricingQuote();
+                                  },
                                 ),
                               ],
                             ),
@@ -753,7 +1099,53 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               ),
             ),
 
-            // Bill Details
+            // Coupons & Offers Card
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              margin: const EdgeInsets.only(bottom: 12),
+              child: InkWell(
+                onTap: () => _showCouponsBottomSheet(quote),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(8)),
+                      child: const Icon(Icons.local_offer, color: Color(0xFFfc8019), size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty
+                                ? 'Coupon ${quote.appliedCouponCode} Applied 🎉'
+                                : 'Apply Coupon & Offers',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty
+                                  ? const Color(0xFF60b246)
+                                  : Colors.black87,
+                            ),
+                          ),
+                          Text(
+                            quote.couponDiscount > 0
+                                ? 'Saving ₹${quote.couponDiscount.toStringAsFixed(0)} on this order'
+                                : 'Save extra with coupons and bank offers',
+                            style: const TextStyle(color: Colors.grey, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: Colors.grey),
+                  ],
+                ),
+              ),
+            ),
+
+            // Live Bill Details
             Container(
               color: Colors.white,
               padding: const EdgeInsets.all(16),
@@ -761,62 +1153,121 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Bill Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Item Total', style: TextStyle(color: Colors.black87)),
-                      Text('₹${cartState.itemTotal.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87)),
+                      const Text('Bill Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      if (quote.commissionGapPercent > 0)
+                        Text(
+                          'Save ${quote.commissionGapPercent.toStringAsFixed(0)}% vs other apps',
+                          style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 11),
+                        ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
+
+                  // Item Total
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Item Total (Food Subtotal)', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                      Text('₹${quote.foodSubtotal.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+
+                  // Packaging Charge
+                  if (quote.packagingCharge > 0) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Packaging Charge', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                        Text('₹${quote.packagingCharge.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                      ],
+                    ),
+                  ],
+
+                  // Delivery Fee
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Row(
                         children: [
-                          const Text('Delivery Fee ', style: TextStyle(color: Colors.black87)),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.orange[50],
-                              borderRadius: BorderRadius.circular(4),
+                          const Text('Delivery Fee ', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                          if (quote.distanceKm > 0) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(4)),
+                              child: Text(
+                                '${quote.distanceKm.toStringAsFixed(1)} km',
+                                style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                              ),
                             ),
-                            child: Text(
-                              '${distanceKm.toStringAsFixed(1)} km',
-                              style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
-                            ),
-                          ),
+                          ],
                         ],
                       ),
-                      Text('₹${computedDeliveryFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+                      quote.deliveryFee == 0
+                          ? const Text('FREE', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF60b246), fontSize: 13))
+                          : Text('₹${quote.deliveryFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    distanceKm <= 3.0
-                        ? 'Base delivery fee (Within 3 km)'
-                        : '₹40 base + ₹5/km for ${(distanceKm - 3.0).toStringAsFixed(1)} extra km',
-                    style: const TextStyle(color: Colors.grey, fontSize: 11),
-                  ),
-                  const SizedBox(height: 12),
+
+                  // Long Distance Fee
+                  if (quote.longDistanceFee > 0) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Long Distance Fee', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                        Text('₹${quote.longDistanceFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                      ],
+                    ),
+                  ],
+
+                  // Platform Fee
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Taxes & Charges (5%)', style: TextStyle(color: Colors.black87)),
-                      Text('₹${computedTaxes.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87)),
+                      const Text('Platform Fee', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                      Text('₹${quote.platformFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
                     ],
                   ),
+
+                  // GST Taxes
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('GST Taxes (${quote.gstRatePercent.toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.black87, fontSize: 13)),
+                      Text('₹${quote.gstAmount.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+
+                  // Coupon Discount
+                  if (quote.couponDiscount > 0) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Coupon Discount (${quote.appliedCouponCode ?? "Applied"})', style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 13)),
+                        Text('-₹${quote.couponDiscount.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF60b246), fontSize: 13)),
+                      ],
+                    ),
+                  ],
+
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
                     child: Divider(),
                   ),
+
+                  // Grand Total
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('To Pay', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('₹${grandTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      Text('₹${quote.grandTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.black)),
                     ],
                   ),
                 ],
@@ -841,24 +1292,27 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('₹${grandTotal.toStringAsFixed(0)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text('₹${quote.grandTotal.toStringAsFixed(0)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   const Text('ONLINE PAYMENT', style: TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
                 ],
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF60b246),
+                  backgroundColor: isUnserviceable ? Colors.grey[400] : const Color(0xFF60b246),
                   padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
-                onPressed: _isPlacingOrder ? null : () => _placeOrder(grandTotal),
+                onPressed: (_isPlacingOrder || isUnserviceable) ? null : () => _placeOrder(quote.grandTotal),
                 child: _isPlacingOrder
                     ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                )
-                    : const Text('PROCEED TO PAY', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : Text(
+                        isUnserviceable ? 'UNSERVICEABLE' : 'PROCEED TO PAY',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
               ),
             ],
           ),

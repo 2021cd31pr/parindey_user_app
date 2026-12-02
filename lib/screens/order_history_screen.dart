@@ -180,6 +180,20 @@ class OrderHistoryScreen extends ConsumerWidget {
                         ],
                       ),
 
+                      if (order.couponDiscount > 0) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(Icons.local_offer, size: 14, color: Color(0xFF60b246)),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Saved ₹${order.couponDiscount.toStringAsFixed(0)} with ${order.appliedCouponCode ?? "Coupon"}',
+                              style: const TextStyle(color: Color(0xFF60b246), fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ],
+
                       const SizedBox(height: 14),
 
                       // Bottom Action Row

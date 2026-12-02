@@ -155,7 +155,7 @@ final searchDishesProvider = FutureProvider.family<List<DishModel>, String>((ref
   if (query.trim().isEmpty) return [];
   final api = ref.watch(userApiServiceProvider);
   final selectedCity = ref.watch(selectedCityProvider);
-  return api.searchDishes(query, cityId: selectedCity?.id);
+  return api.searchDishesSmart(query, cityId: selectedCity?.id);
 });
 
 // ---------------------------------------------------------------------------

@@ -12,6 +12,8 @@ import '../models/combo_model.dart';
 import '../models/order_model.dart';
 import '../models/saved_address_model.dart';
 import '../models/recommendation_model.dart';
+import '../models/pricing_quote_model.dart';
+import '../models/coupon_model.dart';
 
 import 'storage_service.dart';
 
@@ -995,6 +997,116 @@ class UserApiService {
       if (kDebugMode) print('FCM Token Delete Status: ${response.statusCode}');
     } catch (e) {
       if (kDebugMode) print('deleteFcmToken error: $e');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. LIVE CART PRICING QUOTE, COUPONS & SMART SEARCH
+  // ---------------------------------------------------------------------------
+
+  /// POST /api/v1/customer/pricing/quote
+  Future<PricingQuoteResponse> getPricingQuote({
+    required String restaurantId,
+    required double foodSubtotal,
+    double? deliveryLatitude,
+    double? deliveryLongitude,
+    String? couponCode,
+    bool autoApplyBestCoupon = true,
+  }) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/customer/pricing/quote');
+      final headers = await _getHeaders(requireAuth: true);
+      final body = jsonEncode({
+        'restaurantId': restaurantId,
+        'foodSubtotal': foodSubtotal,
+        if (deliveryLatitude != null) 'deliveryLatitude': deliveryLatitude,
+        if (deliveryLongitude != null) 'deliveryLongitude': deliveryLongitude,
+        if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
+        'autoApplyBestCoupon': autoApplyBestCoupon,
+      });
+
+      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final responseData = _handleResponse(response);
+
+      if (responseData is Map<String, dynamic>) {
+        return PricingQuoteResponse.fromJson(responseData);
+      }
+      return PricingQuoteResponse(foodSubtotal: foodSubtotal);
+    } catch (e) {
+      if (kDebugMode) print('getPricingQuote error: $e');
+      return PricingQuoteResponse(foodSubtotal: foodSubtotal);
+    }
+  }
+
+  /// GET /api/v1/customer/coupons?restaurantId={restaurantId}&foodSubtotal={foodSubtotal}
+  Future<List<CouponModel>> getAvailableCoupons({
+    required String restaurantId,
+    required double foodSubtotal,
+  }) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/customer/coupons?restaurantId=$restaurantId&foodSubtotal=$foodSubtotal');
+      final headers = await _getHeaders(requireAuth: true);
+
+      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final responseData = _handleResponse(response);
+
+      if (responseData is List) {
+        return responseData.map((e) => CouponModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) print('getAvailableCoupons error: $e');
+      return [];
+    }
+  }
+
+  /// GET /api/v1/customer/dishes/search/smart
+  Future<List<DishModel>> searchDishesSmart(
+    String query, {
+    String? cityId,
+    double? latitude,
+    double? longitude,
+    double radiusInKm = 15.0,
+    bool vegOnly = false,
+    int page = 0,
+    int size = 20,
+  }) async {
+    try {
+      final queryParams = <String>[
+        'query=${Uri.encodeComponent(query)}',
+        'page=$page',
+        'size=$size',
+      ];
+      if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
+      if (latitude != null) queryParams.add('latitude=$latitude');
+      if (longitude != null) queryParams.add('longitude=$longitude');
+      if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
+      if (vegOnly) queryParams.add('vegOnly=true');
+
+      final List<String> candidateUrls = [
+        '$baseUrl/api/v1/customer/dishes/search/smart?${queryParams.join('&')}',
+        '$baseUrl/api/v1/customer/dishes/search?${queryParams.join('&')}',
+      ];
+
+      for (final endpoint in candidateUrls) {
+        try {
+          final url = Uri.parse(endpoint);
+          final headers = await _getHeaders();
+          final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+          final responseData = _handleResponse(response);
+
+          if (responseData is List) {
+            return responseData.map((e) => DishModel.fromJson(e as Map<String, dynamic>)).toList();
+          } else if (responseData is Map<String, dynamic> && responseData['content'] is List) {
+            final list = responseData['content'] as List;
+            return list.map((e) => DishModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+        } catch (_) {}
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) print('searchDishesSmart error: $e');
+      return [];
     }
   }
 }
