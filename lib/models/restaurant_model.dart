@@ -11,6 +11,7 @@ class RestaurantModel {
   final String? cuisine;
   final String deliveryTime;
   final String distance;
+  final double? distanceKm;
   final String? description;
   final double? latitude;
   final double? longitude;
@@ -28,6 +29,7 @@ class RestaurantModel {
     this.cuisine,
     this.deliveryTime = '30-35 mins',
     this.distance = '2.5 km',
+    this.distanceKm,
     this.description,
     this.latitude,
     this.longitude,
@@ -65,7 +67,11 @@ class RestaurantModel {
         json['estimatedTime']?.toString() ??
         '30-35 mins';
 
-    String distanceVal = json['distance']?.toString() ?? '2.5 km';
+    double? distKm = (json['distanceKm'] as num?)?.toDouble() ??
+        (json['distance'] as num?)?.toDouble() ??
+        (json['distanceInKm'] as num?)?.toDouble();
+
+    String distanceVal = distKm != null ? '${distKm.toStringAsFixed(1)} km' : (json['distance']?.toString() ?? '2.5 km');
 
     String? descVal = json['description']?.toString() ??
         json['bio']?.toString() ??
@@ -93,6 +99,7 @@ class RestaurantModel {
       cuisine: cuisineVal,
       deliveryTime: deliveryTimeVal,
       distance: distanceVal,
+      distanceKm: distKm,
       description: descVal,
       latitude: latVal,
       longitude: lngVal,

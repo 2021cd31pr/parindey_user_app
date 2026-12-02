@@ -143,7 +143,17 @@ final dishesByCategoryProvider = FutureProvider.family<List<DishModel>, String>(
 final restaurantsProvider = FutureProvider<List<RestaurantModel>>((ref) async {
   final api = ref.watch(userApiServiceProvider);
   final selectedCity = ref.watch(selectedCityProvider);
-  return api.getRestaurants(cityId: selectedCity?.id);
+  final selectedAddress = ref.watch(selectedAddressProvider);
+  final savedAddresses = ref.watch(savedAddressesProvider);
+  final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
+
+  return api.getRestaurants(
+    cityId: selectedCity?.id,
+    latitude: activeAddress?.latitude,
+    longitude: activeAddress?.longitude,
+    addressId: activeAddress?.id,
+    sortByDistance: true,
+  );
 });
 
 final restaurantByIdProvider = FutureProvider.family<RestaurantModel?, String>((ref, restaurantId) async {
@@ -155,7 +165,17 @@ final searchDishesProvider = FutureProvider.family<List<DishModel>, String>((ref
   if (query.trim().isEmpty) return [];
   final api = ref.watch(userApiServiceProvider);
   final selectedCity = ref.watch(selectedCityProvider);
-  return api.searchDishesSmart(query, cityId: selectedCity?.id);
+  final selectedAddress = ref.watch(selectedAddressProvider);
+  final savedAddresses = ref.watch(savedAddressesProvider);
+  final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
+
+  return api.searchDishesSmart(
+    query,
+    cityId: selectedCity?.id,
+    latitude: activeAddress?.latitude,
+    longitude: activeAddress?.longitude,
+    addressId: activeAddress?.id,
+  );
 });
 
 // ---------------------------------------------------------------------------

@@ -331,14 +331,24 @@ class UserApiService {
   // 3. Browse Restaurants & Global Food Search
 
   /// Get Available Restaurants in Selected City
-  /// GET /api/restaurants?cityId={cityId}
-  Future<List<RestaurantModel>> getRestaurants({String? cityId}) async {
+  /// GET /api/restaurants?cityId={cityId}&latitude={lat}&longitude={lon}&addressId={addressId}&sortByDistance=true
+  Future<List<RestaurantModel>> getRestaurants({
+    String? cityId,
+    double? latitude,
+    double? longitude,
+    String? addressId,
+    bool sortByDistance = true,
+  }) async {
     try {
-      String path = '$baseUrl/api/restaurants';
-      if (cityId != null && cityId.isNotEmpty) {
-        path += '?cityId=$cityId';
-      }
-      final url = Uri.parse(path);
+      final queryParams = <String>[];
+      if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
+      if (latitude != null) queryParams.add('latitude=$latitude');
+      if (longitude != null) queryParams.add('longitude=$longitude');
+      if (addressId != null && addressId.isNotEmpty) queryParams.add('addressId=$addressId');
+      if (sortByDistance) queryParams.add('sortByDistance=true');
+
+      final queryString = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
+      final url = Uri.parse('$baseUrl/api/restaurants$queryString');
       final headers = await _getHeaders();
 
       final response = await http.get(url, headers: headers).timeout(timeoutDuration);
@@ -350,7 +360,6 @@ class UserApiService {
       return [];
     } catch (e) {
       if (kDebugMode) print('getRestaurants error: $e');
-      // Try fallback endpoint /api/restaurants/city/{cityId}
       if (cityId != null && cityId.isNotEmpty) {
         try {
           final url = Uri.parse('$baseUrl/api/restaurants/city/$cityId');
@@ -361,7 +370,6 @@ class UserApiService {
           }
         } catch (_) {}
       }
-      // Demo fallback if backend is warming up
       return [
         RestaurantModel(id: 'd4afb18f-307c-4af2-9aa3-6085bfd8e7ea', name: 'Empire Restaurant', address: 'Vijay Nagar, Indore', rating: 4.5),
         RestaurantModel(id: 'c25e311d-4ef4-4622-bd41-e826a61a5e6f', name: 'Royal Food Court', address: 'Palasia, Indore', rating: 4.2),
@@ -888,6 +896,7 @@ class UserApiService {
     String? cityId,
     double? latitude,
     double? longitude,
+    String? addressId,
     double radiusInKm = 15.0,
     bool vegOnly = false,
   }) async {
@@ -896,6 +905,7 @@ class UserApiService {
       if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
       if (latitude != null) queryParams.add('latitude=$latitude');
       if (longitude != null) queryParams.add('longitude=$longitude');
+      if (addressId != null && addressId.isNotEmpty) queryParams.add('addressId=$addressId');
       if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
       if (vegOnly) queryParams.add('vegOnly=true');
 
@@ -921,6 +931,7 @@ class UserApiService {
     String? cityId,
     double? latitude,
     double? longitude,
+    String? addressId,
     double radiusInKm = 15.0,
     bool vegOnly = false,
     int page = 0,
@@ -931,6 +942,7 @@ class UserApiService {
       if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
       if (latitude != null) queryParams.add('latitude=$latitude');
       if (longitude != null) queryParams.add('longitude=$longitude');
+      if (addressId != null && addressId.isNotEmpty) queryParams.add('addressId=$addressId');
       if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
       if (vegOnly) queryParams.add('vegOnly=true');
 
@@ -1066,6 +1078,7 @@ class UserApiService {
     String? cityId,
     double? latitude,
     double? longitude,
+    String? addressId,
     double radiusInKm = 15.0,
     bool vegOnly = false,
     int page = 0,
@@ -1080,6 +1093,7 @@ class UserApiService {
       if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
       if (latitude != null) queryParams.add('latitude=$latitude');
       if (longitude != null) queryParams.add('longitude=$longitude');
+      if (addressId != null && addressId.isNotEmpty) queryParams.add('addressId=$addressId');
       if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
       if (vegOnly) queryParams.add('vegOnly=true');
 

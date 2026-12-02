@@ -40,19 +40,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Position? _userGpsPos;
 
   Map<String, String> _calculateRealDistanceAndDeliveryTime(RestaurantModel restaurant) {
-    final selectedAddress = ref.watch(selectedAddressProvider);
-    final savedAddresses = ref.watch(savedAddressesProvider);
-    final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
+    double distanceKm;
 
-    double userLat = activeAddress?.latitude ?? _userGpsPos?.latitude ?? 22.7196;
-    double userLng = activeAddress?.longitude ?? _userGpsPos?.longitude ?? 75.8577;
+    if (restaurant.distanceKm != null && restaurant.distanceKm! > 0) {
+      distanceKm = restaurant.distanceKm!;
+    } else {
+      final selectedAddress = ref.watch(selectedAddressProvider);
+      final savedAddresses = ref.watch(savedAddressesProvider);
+      final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-    final double shopLat = restaurant.latitude ?? (22.7196 + ((restaurant.id.hashCode.abs() % 40) - 20) * 0.0015);
-    final double shopLng = restaurant.longitude ?? (75.8577 + ((restaurant.id.hashCode.abs() % 40) - 20) * 0.0015);
+      double userLat = activeAddress?.latitude ?? _userGpsPos?.latitude ?? 22.7196;
+      double userLng = activeAddress?.longitude ?? _userGpsPos?.longitude ?? 75.8577;
 
-    final meters = Geolocator.distanceBetween(userLat, userLng, shopLat, shopLng);
-    double distanceKm = meters / 1000.0;
-    if (distanceKm < 0.5) distanceKm = 0.8;
+      final double shopLat = restaurant.latitude ?? (22.7196 + ((restaurant.id.hashCode.abs() % 40) - 20) * 0.0015);
+      final double shopLng = restaurant.longitude ?? (75.8577 + ((restaurant.id.hashCode.abs() % 40) - 20) * 0.0015);
+
+      final meters = Geolocator.distanceBetween(userLat, userLng, shopLat, shopLng);
+      distanceKm = meters / 1000.0;
+      if (distanceKm < 0.5) distanceKm = 0.8;
+    }
 
     // Driving time @ ~24 km/h (2.5 mins per km) + 10 mins kitchen food preparation
     final int drivingMinutes = (distanceKm * 2.5).ceil();
@@ -93,14 +99,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       final api = ref.read(userApiServiceProvider);
       final selectedCity = ref.read(selectedCityProvider);
+      final selectedAddress = ref.read(selectedAddressProvider);
+      final savedAddresses = ref.read(savedAddressesProvider);
+      final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-      final double? targetLat = gpsNearbyRestaurants != null ? _userGpsPos?.latitude : null;
-      final double? targetLng = gpsNearbyRestaurants != null ? _userGpsPos?.longitude : null;
+      final double? targetLat = activeAddress?.latitude ?? (gpsNearbyRestaurants != null ? _userGpsPos?.latitude : null);
+      final double? targetLng = activeAddress?.longitude ?? (gpsNearbyRestaurants != null ? _userGpsPos?.longitude : null);
 
       final recs = await api.getHomeRecommendations(
         cityId: selectedCity?.id,
         latitude: targetLat,
         longitude: targetLng,
+        addressId: activeAddress?.id,
         radiusInKm: 15.0,
       );
 
@@ -722,6 +732,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(selectedAddressProvider, (previous, next) {
+      if (previous?.id != next?.id) {
+        _fetchHomeRecommendations();
+        ref.invalidate(restaurantsProvider);
+      }
+    });
+
     final citiesAsync = ref.watch(citiesProvider);
     final selectedCity = ref.watch(selectedCityProvider);
     final restaurantsAsync = ref.watch(restaurantsProvider);
