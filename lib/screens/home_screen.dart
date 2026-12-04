@@ -28,6 +28,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
   List<RestaurantModel>? gpsNearbyRestaurants;
   bool isGpsLoading = false;
 
@@ -127,6 +128,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -912,6 +914,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ],
                   ),
                   child: TextField(
+                    controller: _searchController,
                     onChanged: (value) {
                       setState(() {
                         searchQuery = value.trim();
@@ -925,13 +928,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       suffixIcon: searchQuery.isNotEmpty
                           ? IconButton(
                               icon: const Icon(Icons.close, color: Colors.grey, size: 20),
-                              onPressed: () => setState(() => searchQuery = ''),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => searchQuery = '');
+                              },
                             )
                           : IconButton(
                               icon: const Icon(Icons.mic_none_outlined, color: Color(0xFFfc8019), size: 20),
                               onPressed: () async {
                                 final spoken = await SwiggyVoiceSearchModal.show(context);
                                 if (spoken != null && spoken.isNotEmpty && mounted) {
+                                  _searchController.text = spoken;
                                   setState(() {
                                     searchQuery = spoken;
                                   });

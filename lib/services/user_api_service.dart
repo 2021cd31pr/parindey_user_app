@@ -1084,22 +1084,14 @@ class UserApiService {
     int page = 0,
     int size = 20,
   }) async {
-    try {
-      final queryParams = <String>[
-        'query=${Uri.encodeComponent(query)}',
-        'page=$page',
-        'size=$size',
-      ];
-      if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
-      if (latitude != null) queryParams.add('latitude=$latitude');
-      if (longitude != null) queryParams.add('longitude=$longitude');
-      if (addressId != null && addressId.isNotEmpty) queryParams.add('addressId=$addressId');
-      if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
-      if (vegOnly) queryParams.add('vegOnly=true');
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) return [];
 
+    try {
       final List<String> candidateUrls = [
-        '$baseUrl/api/v1/customer/dishes/search/smart?${queryParams.join('&')}',
-        '$baseUrl/api/v1/customer/dishes/search?${queryParams.join('&')}',
+        '$baseUrl/api/v1/customer/dishes/search/smart?query=${Uri.encodeComponent(cleanQuery)}${cityId != null && cityId.isNotEmpty ? "&cityId=$cityId" : ""}',
+        '$baseUrl/api/v1/customer/dishes/search?query=${Uri.encodeComponent(cleanQuery)}${cityId != null && cityId.isNotEmpty ? "&cityId=$cityId" : ""}',
+        '$baseUrl/api/v1/customer/dishes/search?query=${Uri.encodeComponent(cleanQuery)}',
       ];
 
       for (final endpoint in candidateUrls) {
@@ -1109,11 +1101,13 @@ class UserApiService {
           final response = await http.get(url, headers: headers).timeout(timeoutDuration);
           final responseData = _handleResponse(response);
 
-          if (responseData is List) {
+          if (responseData is List && responseData.isNotEmpty) {
             return responseData.map((e) => DishModel.fromJson(e as Map<String, dynamic>)).toList();
           } else if (responseData is Map<String, dynamic> && responseData['content'] is List) {
             final list = responseData['content'] as List;
-            return list.map((e) => DishModel.fromJson(e as Map<String, dynamic>)).toList();
+            if (list.isNotEmpty) {
+              return list.map((e) => DishModel.fromJson(e as Map<String, dynamic>)).toList();
+            }
           }
         } catch (_) {}
       }
