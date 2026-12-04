@@ -387,7 +387,11 @@ class _AddressFormSheetState extends ConsumerState<_AddressFormSheet> {
     }
   }
 
+  String? _errorMessage;
+
   void _saveAddress() {
+    setState(() => _errorMessage = null);
+
     final h = _houseNoController.text.trim();
     final s = _streetAreaController.text.trim();
     final l = _landmarkController.text.trim();
@@ -397,9 +401,16 @@ class _AddressFormSheetState extends ConsumerState<_AddressFormSheet> {
     final phone = _phoneController.text.trim();
 
     if (s.isEmpty || c.isEmpty || name.isEmpty || phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill out street area, city/state, name, and phone')),
-      );
+      setState(() {
+        _errorMessage = 'Please fill out all mandatory fields: Street Area, City/State, Name, and Phone.';
+      });
+      return;
+    }
+
+    if (p.isNotEmpty && !RegExp(r'^[1-9][0-9]{5}$').hasMatch(p)) {
+      setState(() {
+        _errorMessage = 'Please enter a valid 6-digit Pincode (e.g. 452001).';
+      });
       return;
     }
     
@@ -505,6 +516,31 @@ class _AddressFormSheetState extends ConsumerState<_AddressFormSheet> {
               ],
             ),
             const Divider(),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red[50],
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red[200]!),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.red, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
             const SizedBox(height: 8),
 
             // Save Address As Label Chips

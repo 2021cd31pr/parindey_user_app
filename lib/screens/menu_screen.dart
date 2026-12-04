@@ -309,41 +309,18 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                 ),
               ),
 
-            // Floating Circular Action Buttons (Back & Share)
+            // Floating Circular Action Buttons (Back)
             Positioned(
               top: MediaQuery.of(context).padding.top + 8,
               left: 14,
-              right: 14,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  CircleAvatar(
-                    backgroundColor: Colors.black.withValues(alpha: 0.5),
-                    radius: 18,
-                    child: IconButton(
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.arrow_back, color: Colors.white, size: 18),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ),
-                  CircleAvatar(
-                    backgroundColor: Colors.black.withValues(alpha: 0.5),
-                    radius: 18,
-                    child: IconButton(
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.share_outlined, color: Colors.white, size: 18),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Sharing link for $rName...'),
-                            backgroundColor: const Color(0xFFfc8019),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+              child: CircleAvatar(
+                backgroundColor: Colors.black.withValues(alpha: 0.5),
+                radius: 18,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.arrow_back, color: Colors.white, size: 18),
+                  onPressed: () => Navigator.pop(context),
+                ),
               ),
             ),
 

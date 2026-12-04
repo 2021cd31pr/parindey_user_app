@@ -93,10 +93,12 @@ class ProfileScreen extends ConsumerWidget {
                     const SizedBox(height: 12),
                     TextField(
                       controller: phoneController,
-                      keyboardType: TextInputType.phone,
+                      enabled: false,
                       decoration: InputDecoration(
-                        labelText: 'Mobile Number *',
-                        prefixIcon: const Icon(Icons.phone_android, color: Color(0xFFfc8019)),
+                        labelText: 'Mobile Number (Non-editable)',
+                        prefixIcon: const Icon(Icons.phone_android, color: Colors.grey),
+                        filled: true,
+                        fillColor: Colors.grey[100],
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
@@ -210,6 +212,17 @@ class ProfileScreen extends ConsumerWidget {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: () async {
+                          final String newName = nameController.text.trim();
+                          if (newName.length < 2) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Full Name is mandatory and must contain at least 2 characters'),
+                                backgroundColor: Colors.redAccent,
+                              ),
+                            );
+                            return;
+                          }
+
                           final h = houseNoController.text.trim();
                           final s = streetAreaController.text.trim();
                           final l = landmarkController.text.trim();
@@ -226,13 +239,10 @@ class ProfileScreen extends ConsumerWidget {
                           final fullAddr = parts.isNotEmpty ? parts.join(', ') : '';
 
                           final api = ref.read(userApiServiceProvider);
-                          final String newName = nameController.text.trim();
 
-                          if (newName.isNotEmpty) {
-                            try {
-                              await api.updateProfile(newName);
-                            } catch (_) {}
-                          }
+                          try {
+                            await api.updateProfile(newName);
+                          } catch (_) {}
 
                           if (fullAddr.isNotEmpty) {
                             final newAddr = SavedAddressModel(
@@ -241,7 +251,7 @@ class ProfileScreen extends ConsumerWidget {
                               houseFlatNo: h,
                               landmark: l,
                               fullAddress: fullAddr,
-                              receiverName: newName.isNotEmpty ? newName : (authState.name ?? 'User'),
+                              receiverName: newName,
                               receiverPhone: phoneController.text.trim(),
                               isDefault: true,
                             );
@@ -320,16 +330,16 @@ class ProfileScreen extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Privacy Policy & Terms', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                        const Text('Terms of Service & Privacy Policy', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                         IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
                       ],
                     ),
                     const Divider(),
                     const SizedBox(height: 12),
-                    const Text('🔒 Privacy & Data Usage Notice', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFFfc8019))),
+                    const Text('🔒 Privacy & Terms Confirmation', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFFfc8019))),
                     const SizedBox(height: 8),
                     const Text(
-                      'Parindey Foods values your privacy. By using our food delivery platform, you confirm agreement to the following practices:',
+                      'Parindey Foods values your privacy. By using our food delivery platform, you confirm agreement to the following terms:',
                       style: TextStyle(color: Colors.black87, fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 12),
@@ -343,20 +353,31 @@ class ProfileScreen extends ConsumerWidget {
                     const Text('All listed restaurant partners comply with statutory food safety guidelines.', style: TextStyle(color: Colors.grey, fontSize: 12)),
                     const SizedBox(height: 20),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Checkbox(
-                          activeColor: const Color(0xFFfc8019),
-                          value: isAccepted,
-                          onChanged: (val) {
-                            setState(() {
-                              isAccepted = val ?? false;
-                            });
-                          },
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Checkbox(
+                            activeColor: const Color(0xFFfc8019),
+                            value: isAccepted,
+                            onChanged: (val) {
+                              setState(() {
+                                isAccepted = val ?? false;
+                              });
+                            },
+                          ),
                         ),
-                        const Expanded(
-                          child: Text(
-                            'I have read and agree to the Privacy Policy & Terms of Service.',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: const [
+                              Text('I have read and agree to the ', style: TextStyle(fontSize: 12, color: Colors.black87)),
+                              Text('Terms of Service', style: TextStyle(fontSize: 12, color: Color(0xFFfc8019), fontWeight: FontWeight.bold, decoration: TextDecoration.underline)),
+                              Text(' & ', style: TextStyle(fontSize: 12, color: Colors.black87)),
+                              Text('Privacy Policy', style: TextStyle(fontSize: 12, color: Color(0xFFfc8019), fontWeight: FontWeight.bold, decoration: TextDecoration.underline)),
+                            ],
                           ),
                         ),
                       ],
@@ -599,7 +620,7 @@ class ProfileScreen extends ConsumerWidget {
           _buildMenuItem(
             context,
             Icons.security_outlined,
-            'Privacy Policy & Terms',
+            'Terms of Service & Privacy Policy',
             'Terms of service & privacy confirmation',
             onTap: () => _showPrivacyPolicyBottomSheet(context),
           ),

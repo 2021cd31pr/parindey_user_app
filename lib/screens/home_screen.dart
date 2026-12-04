@@ -1628,29 +1628,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Builder(
-                    builder: (context) {
-                      final realStats = _calculateRealDistanceAndDeliveryTime(restaurant);
-                      return Row(
-                        children: [
-                          const Icon(Icons.access_time_filled, size: 14, color: Colors.black54),
-                          const SizedBox(width: 4),
-                          Text(
-                            realStats['time']!,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('•', style: TextStyle(color: Colors.grey)),
-                          const SizedBox(width: 8),
-                          Text(
-                            realStats['distance']!,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
                   if (restaurant.cuisine != null && restaurant.cuisine!.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
