@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/order_model.dart';
 import '../models/restaurant_model.dart';
+import '../models/dish_model.dart';
 import '../providers/app_providers.dart';
 import 'cart_screen.dart';
 import 'order_tracking_screen.dart';
@@ -11,31 +12,97 @@ class OrderHistoryScreen extends ConsumerWidget {
   const OrderHistoryScreen({super.key});
 
   String _getRestaurantName(OrderResponse order, List<RestaurantModel> restaurants) {
-    if (order.restaurantName != null && order.restaurantName!.isNotEmpty) {
-      return order.restaurantName!;
+    if (order.restaurantName != null &&
+        order.restaurantName!.trim().isNotEmpty &&
+        order.restaurantName != 'null') {
+      return order.restaurantName!.trim();
     }
     if (order.restaurantId.isNotEmpty) {
-      final match = restaurants.firstWhere(
-        (r) => r.id == order.restaurantId,
-        orElse: () => RestaurantModel(id: order.restaurantId, name: 'Parindey Restaurant', address: 'Indore'),
-      );
-      return match.name;
+      final match = restaurants.where((r) => r.id == order.restaurantId).firstOrNull;
+      if (match != null && match.name.trim().isNotEmpty) {
+        return match.name.trim();
+      }
     }
-    return 'Parindey Restaurant';
+    return 'Restaurant Partner';
   }
 
   String _getRestaurantAddress(OrderResponse order, List<RestaurantModel> restaurants) {
-    if (order.restaurantAddress != null && order.restaurantAddress!.isNotEmpty) {
-      return order.restaurantAddress!;
+    if (order.restaurantAddress != null &&
+        order.restaurantAddress!.trim().isNotEmpty &&
+        order.restaurantAddress != 'null') {
+      return order.restaurantAddress!.trim();
     }
     if (order.restaurantId.isNotEmpty) {
-      final match = restaurants.firstWhere(
-        (r) => r.id == order.restaurantId,
-        orElse: () => RestaurantModel(id: order.restaurantId, name: 'Parindey Restaurant', address: 'Main Market, Indore'),
-      );
-      return match.address;
+      final match = restaurants.where((r) => r.id == order.restaurantId).firstOrNull;
+      if (match != null && match.address.trim().isNotEmpty) {
+        return match.address.trim();
+      }
     }
     return 'Main Market, Indore';
+  }
+
+  void _reorderItems(BuildContext context, WidgetRef ref, OrderResponse order, String restaurantName) {
+    final rawItems = order.items;
+    final rId = order.restaurantId.isNotEmpty ? order.restaurantId : 'd4afb18f-307c-4af2-9aa3-6085bfd8e7ea';
+
+    if (rawItems == null || rawItems.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Reordering from $restaurantName...'),
+          backgroundColor: const Color(0xFF60b246),
+        ),
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CartScreen()),
+      );
+      return;
+    }
+
+    int addedCount = 0;
+
+    for (final rawItem in rawItems) {
+      if (rawItem is Map) {
+        final itemMap = Map<String, dynamic>.from(rawItem);
+        final dishId = itemMap['dishId']?.toString() ?? itemMap['id']?.toString() ?? 'dish-${DateTime.now().millisecondsSinceEpoch}';
+        final dishName = itemMap['dishName']?.toString() ?? itemMap['name']?.toString() ?? 'Food Item';
+        final qty = (itemMap['quantity'] as num?)?.toInt() ?? 1;
+        final price = (itemMap['unitPrice'] as num?)?.toDouble() ?? (itemMap['price'] as num?)?.toDouble() ?? 100.0;
+        final isVeg = itemMap['isVeg'] as bool? ?? itemMap['veg'] as bool? ?? true;
+
+        final dummyDish = DishModel(
+          id: dishId,
+          name: dishName,
+          price: price,
+          isVeg: isVeg,
+          restaurantId: rId,
+          restaurantName: restaurantName,
+        );
+
+        for (int i = 0; i < qty; i++) {
+          ref.read(cartProvider.notifier).addItem(
+                dummyDish,
+                rId,
+                restaurantName,
+                forceClear: (addedCount == 0 && i == 0),
+              );
+        }
+        addedCount++;
+      }
+    }
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Reordered items from $restaurantName added to cart!'),
+          backgroundColor: const Color(0xFF60b246),
+        ),
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CartScreen()),
+      );
+    }
   }
 
   Widget _buildStatusBadge(String status) {
@@ -245,18 +312,7 @@ class OrderHistoryScreen extends ConsumerWidget {
                                   ),
                                   icon: const Icon(Icons.refresh, size: 16, color: Colors.white),
                                   label: const Text('REORDER', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Reordering from $rName...'),
-                                        backgroundColor: const Color(0xFF60b246),
-                                      ),
-                                    );
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(builder: (_) => const CartScreen()),
-                                    );
-                                  },
+                                  onPressed: () => _reorderItems(context, ref, order, rName),
                                 ),
                               ],
                             ],
