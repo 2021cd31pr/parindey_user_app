@@ -280,6 +280,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
       } catch (_) {}
 
+      ref.invalidate(savedAddressesProvider);
+      ref.invalidate(customerOrdersProvider);
+
       setState(() => _isLoading = false);
 
       final bool isNew = authResponse.isNewUser == true ||

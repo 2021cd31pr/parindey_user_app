@@ -85,8 +85,13 @@ class OrderHistoryScreen extends ConsumerWidget {
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.black),
       ),
-      body: ordersAsync.when(
-        data: (orders) {
+      body: RefreshIndicator(
+        color: const Color(0xFFfc8019),
+        onRefresh: () async {
+          ref.invalidate(customerOrdersProvider);
+        },
+        child: ordersAsync.when(
+          data: (orders) {
           if (orders.isEmpty) {
             return Center(
               child: Padding(
@@ -275,6 +280,7 @@ class OrderHistoryScreen extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

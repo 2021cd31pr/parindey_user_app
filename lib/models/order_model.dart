@@ -5,6 +5,7 @@ class OrderRequest {
   final String customerName;
   final String customerPhone;
   final String deliveryAddress;
+  final String? addressId;
   final double? latitude;
   final double? longitude;
   final String paymentMethod;
@@ -19,6 +20,7 @@ class OrderRequest {
     required this.customerName,
     required this.customerPhone,
     required this.deliveryAddress,
+    this.addressId,
     this.latitude,
     this.longitude,
     this.paymentMethod = 'ONLINE',
@@ -38,6 +40,7 @@ class OrderRequest {
       'customerName': customerName,
       'customerPhone': customerPhone,
       'deliveryAddress': deliveryAddress,
+      if (addressId != null && addressId!.isNotEmpty) 'addressId': addressId,
       'deliveryLatitude': lat,
       'deliveryLongitude': lng,
       'latitude': lat,
