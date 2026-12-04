@@ -776,24 +776,30 @@ class UserApiService {
     }
   }
 
-  /// POST /api/v1/auth/addresses
+  /// POST /api/v1/customer/addresses
   Future<SavedAddressModel> addSavedAddress(SavedAddressModel address) async {
-    try {
-      final url = Uri.parse('$baseUrl/api/v1/auth/addresses');
-      final headers = await _getHeaders(requireAuth: true);
-      final body = jsonEncode(address.toJson());
+    final List<String> endpoints = [
+      '$baseUrl/api/v1/customer/addresses',
+      '$baseUrl/api/v1/auth/addresses',
+    ];
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
-      final responseData = _handleResponse(response);
+    for (final endpoint in endpoints) {
+      try {
+        final url = Uri.parse(endpoint);
+        final headers = await _getHeaders(requireAuth: true);
+        final body = jsonEncode(address.toJsonForCreate());
 
-      if (responseData is Map<String, dynamic>) {
-         return SavedAddressModel.fromJson(responseData);
+        final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+        final responseData = _handleResponse(response);
+
+        if (responseData is Map<String, dynamic>) {
+          return SavedAddressModel.fromJson(responseData);
+        }
+      } catch (e) {
+        if (kDebugMode) print('addSavedAddress error for $endpoint: $e');
       }
-      return address;
-    } catch (e) {
-      if (e is UserApiException) rethrow;
-      throw UserApiException('Failed to add address: $e');
     }
+    return address;
   }
 
   /// PUT /api/v1/auth/addresses/{addressId}

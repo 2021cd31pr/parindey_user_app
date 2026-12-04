@@ -104,8 +104,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final savedAddresses = ref.read(savedAddressesProvider);
       final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-      final double? targetLat = activeAddress?.latitude ?? (gpsNearbyRestaurants != null ? _userGpsPos?.latitude : null);
-      final double? targetLng = activeAddress?.longitude ?? (gpsNearbyRestaurants != null ? _userGpsPos?.longitude : null);
+      final double targetLat = activeAddress?.latitude ?? _userGpsPos?.latitude ?? 22.7196;
+      final double targetLng = activeAddress?.longitude ?? _userGpsPos?.longitude ?? 75.8577;
 
       final recs = await api.getHomeRecommendations(
         cityId: selectedCity?.id,
@@ -575,11 +575,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final recs = _homeRecommendations;
     final selectedCity = ref.watch(selectedCityProvider);
 
+    if (_isLoadingRecommendations) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text('Recommended For You ⭐', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black87)),
+          ),
+          CategoryCarouselShimmer(),
+          SizedBox(height: 12),
+        ],
+      );
+    }
+
     if (recs != null && (recs.comingSoon == true || recs.serviceAvailable == false)) {
       return _buildComingSoonWidget(recs);
     }
 
-    if (recs == null || recs.isEmpty) return const SizedBox.shrink();
+    if (recs == null) {
+      _fetchHomeRecommendations();
+      return const CategoryCarouselShimmer();
+    }
+
+    if (recs.isEmpty) return const SizedBox.shrink();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

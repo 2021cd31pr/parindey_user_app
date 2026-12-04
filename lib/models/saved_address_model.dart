@@ -43,6 +43,20 @@ class SavedAddressModel {
     };
   }
 
+  Map<String, dynamic> toJsonForCreate() {
+    return {
+      'label': label,
+      'houseFlatNo': houseFlatNo,
+      'landmark': landmark,
+      'fullAddress': fullAddress,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      'receiverName': receiverName,
+      'receiverPhone': receiverPhone,
+      'isDefault': isDefault,
+    };
+  }
+
   factory SavedAddressModel.fromJson(Map<String, dynamic> json) {
     return SavedAddressModel(
       id: json['id']?.toString() ?? '',
@@ -73,4 +87,3 @@ class SavedAddressModel {
     }
   }
 }
-
