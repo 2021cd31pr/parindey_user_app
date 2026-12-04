@@ -437,63 +437,36 @@ class SavedAddressesNotifier extends StateNotifier<List<SavedAddressModel>> {
   Future<void> loadSavedAddresses() async {
     try {
       final addresses = await api.getSavedAddresses();
-      if (addresses.isNotEmpty) {
-        state = addresses;
-        await _saveToStorage();
-        return;
-      }
+      state = addresses;
     } catch (_) {}
-
-    // Fallback to local storage
-    final raw = await StorageService.getString('user_saved_addresses_v2');
-    if (raw != null && raw.isNotEmpty) {
-      state = SavedAddressModel.decodeList(raw);
-    }
   }
 
   Future<void> addAddress(SavedAddressModel address) async {
     try {
-      final newAddr = await api.addSavedAddress(address);
-      state = [newAddr, ...state.where((a) => a.id != newAddr.id && a.id != address.id)];
-      await _saveToStorage();
-    } catch (_) {
-      state = [address, ...state.where((a) => a.id != address.id)];
-      await _saveToStorage();
-    }
+      await api.addSavedAddress(address);
+      await loadSavedAddresses();
+    } catch (_) {}
   }
 
   Future<void> updateAddress(String addressId, SavedAddressModel address) async {
     try {
-      final updatedAddr = await api.updateSavedAddress(addressId, address);
-      state = state.map((a) => a.id == addressId ? updatedAddr : a).toList();
-      await _saveToStorage();
-    } catch (_) {
-      state = state.map((a) => a.id == addressId ? address : a).toList();
-      await _saveToStorage();
-    }
+      await api.updateSavedAddress(addressId, address);
+      await loadSavedAddresses();
+    } catch (_) {}
   }
 
   Future<void> removeAddress(String addressId) async {
     try {
       await api.deleteSavedAddress(addressId);
-      state = state.where((a) => a.id != addressId).toList();
-      await _saveToStorage();
-    } catch (_) {
-      state = state.where((a) => a.id != addressId).toList();
-      await _saveToStorage();
-    }
+      await loadSavedAddresses();
+    } catch (_) {}
   }
 
   Future<void> setAsDefault(String addressId) async {
     try {
       await api.setDefaultAddress(addressId);
-      await loadSavedAddresses(); // Refresh list to get reordered list with new default
+      await loadSavedAddresses();
     } catch (_) {}
-  }
-
-  Future<void> _saveToStorage() async {
-    final encoded = SavedAddressModel.encodeList(state);
-    await StorageService.setString('user_saved_addresses_v2', encoded);
   }
 }
 

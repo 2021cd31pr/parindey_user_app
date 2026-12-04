@@ -666,27 +666,6 @@ class UserApiService {
 
   // 5. Cart & Order Placement
 
-  static final List<OrderResponse> _localOrdersList = [];
-
-  void _persistOrderLocally(OrderResponse order) async {
-    if (!_localOrdersList.any((o) => o.id == order.id)) {
-      _localOrdersList.insert(0, order);
-    }
-    try {
-      final jsonList = _localOrdersList.map((o) => {
-        'id': o.id,
-        'restaurantId': o.restaurantId,
-        'status': o.status,
-        'totalAmount': o.totalAmount,
-        'customerName': o.customerName,
-        'customerPhone': o.customerPhone,
-        'deliveryAddress': o.deliveryAddress,
-        'createdAt': o.createdAt,
-      }).toList();
-      await StorageService.setString('cached_placed_orders', jsonEncode(jsonList));
-    } catch (_) {}
-  }
-
   /// Place Order
   /// POST /api/v1/customer/orders
   Future<OrderResponse> placeOrder(OrderRequest request) async {
@@ -696,15 +675,13 @@ class UserApiService {
       final body = jsonEncode(request.toJson());
 
       if (kDebugMode) {
-        print('Posting Order: $body');
+        print('Posting Order to Backend DB: $body');
       }
 
       final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
       final responseData = _handleResponse(response);
 
-      final createdOrder = OrderResponse.fromJson(responseData as Map<String, dynamic>);
-      _persistOrderLocally(createdOrder);
-      return createdOrder;
+      return OrderResponse.fromJson(responseData as Map<String, dynamic>);
     } on TimeoutException {
       throw UserApiException('Order placement timed out. Please check your connection.');
     } catch (e) {
@@ -713,39 +690,17 @@ class UserApiService {
     }
   }
 
-  /// Get Customer Order History
-  /// GET /api/v1/customer/orders
+  /// Get Customer Order History (Strictly from Backend Database)
+  /// GET /api/v1/customer/orders?page=0&size=50
   Future<List<OrderResponse>> getCustomerOrders() async {
     final List<OrderResponse> resultList = [];
-
-    // 1. Read locally cached placed orders
-    try {
-      final cachedJson = await StorageService.getString('cached_placed_orders');
-      if (cachedJson != null && cachedJson.isNotEmpty) {
-        final List decoded = jsonDecode(cachedJson);
-        for (final item in decoded) {
-          final o = OrderResponse.fromJson(item as Map<String, dynamic>);
-          if (o.id.isNotEmpty && !resultList.any((existing) => existing.id == o.id)) {
-            resultList.add(o);
-          }
-        }
-      }
-    } catch (_) {}
-
-    for (final o in _localOrdersList) {
-      if (o.id.isNotEmpty && !resultList.any((existing) => existing.id == o.id)) {
-        resultList.add(o);
-      }
-    }
-
-    // 2. Fetch from backend candidate endpoints
     final phone = await StorageService.getString('userPhone') ?? '';
     final cleanPhone = phone.replaceAll(RegExp(r'\D'), '');
 
     final List<String> endpoints = [
-      '$baseUrl/api/v1/customer/orders',
+      '$baseUrl/api/v1/customer/orders?page=0&size=50',
+      if (cleanPhone.isNotEmpty) '$baseUrl/api/v1/customer/orders?phone=$cleanPhone&page=0&size=50',
       if (cleanPhone.isNotEmpty) '$baseUrl/api/v1/customer/orders/phone/$cleanPhone',
-      if (cleanPhone.isNotEmpty) '$baseUrl/api/v1/customer/orders?phone=$cleanPhone',
       '$baseUrl/api/v1/customer/orders/my-orders',
     ];
 
@@ -758,6 +713,14 @@ class UserApiService {
 
         if (responseData is List) {
           for (final item in responseData) {
+            final o = OrderResponse.fromJson(item as Map<String, dynamic>);
+            if (o.id.isNotEmpty && !resultList.any((existing) => existing.id == o.id)) {
+              resultList.add(o);
+            }
+          }
+        } else if (responseData is Map<String, dynamic> && responseData['content'] is List) {
+          final content = responseData['content'] as List;
+          for (final item in content) {
             final o = OrderResponse.fromJson(item as Map<String, dynamic>);
             if (o.id.isNotEmpty && !resultList.any((existing) => existing.id == o.id)) {
               resultList.add(o);
