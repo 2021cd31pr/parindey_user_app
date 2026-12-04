@@ -158,7 +158,7 @@ class OrderResponse {
     return OrderResponse(
       id: json['id']?.toString() ?? json['orderId']?.toString() ?? '',
       restaurantId: json['restaurantId']?.toString() ?? '',
-      restaurantName: (json['restaurantName']?.toString() ?? json['restaurant']?['name']?.toString() ?? json['storeName']?.toString() ?? json['partnerName']?.toString()) == 'null' ? null : (json['restaurantName']?.toString() ?? json['restaurant']?['name']?.toString() ?? json['storeName']?.toString() ?? json['partnerName']?.toString()),
+      restaurantName: (json['restaurantName']?.toString() ?? json['restaurant']?['name']?.toString() ?? json['hotelName']?.toString() ?? json['storeName']?.toString() ?? json['partnerName']?.toString()) == 'null' ? null : (json['restaurantName']?.toString() ?? json['restaurant']?['name']?.toString() ?? json['hotelName']?.toString() ?? json['storeName']?.toString() ?? json['partnerName']?.toString()),
       restaurantAddress: json['restaurantAddress']?.toString() ?? json['restaurant']?['address']?.toString(),
       restaurantPhone: json['restaurantPhone']?.toString(),
       restaurantLatitude: (json['restaurantLatitude'] as num?)?.toDouble(),

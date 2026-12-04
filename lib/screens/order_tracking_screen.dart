@@ -313,8 +313,12 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     final total = order.totalAmount;
     final currentStep = _getStepIndex(status);
 
-    final rName = order.restaurantName ?? 'Restaurant';
-    final rAddress = order.restaurantAddress ?? 'Main Market, City Center';
+    final rName = (order.restaurantName != null && order.restaurantName!.trim().isNotEmpty && order.restaurantName != 'null')
+        ? order.restaurantName!.trim()
+        : 'Restaurant Partner';
+    final rAddress = (order.restaurantAddress != null && order.restaurantAddress!.trim().isNotEmpty && order.restaurantAddress != 'null')
+        ? order.restaurantAddress!.trim()
+        : 'Main Market, City Center';
     final dAddress = order.deliveryAddress;
 
     final riderName = order.deliveryPartnerName ?? 'Delivery Partner';
