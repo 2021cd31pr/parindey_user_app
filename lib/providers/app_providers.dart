@@ -178,6 +178,24 @@ final searchDishesProvider = FutureProvider.family<List<DishModel>, String>((ref
   );
 });
 
+final searchRestaurantsProvider = FutureProvider.family<List<RestaurantModel>, String>((ref, query) async {
+  if (query.trim().isEmpty) return [];
+  final api = ref.watch(userApiServiceProvider);
+  final selectedCity = ref.watch(selectedCityProvider);
+  final selectedAddress = ref.watch(selectedAddressProvider);
+  final savedAddresses = ref.watch(savedAddressesProvider);
+  final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
+
+  return api.searchRestaurants(
+    query,
+    cityId: selectedCity?.id,
+    latitude: activeAddress?.latitude,
+    longitude: activeAddress?.longitude,
+    addressId: activeAddress?.id,
+    sortByDistance: true,
+  );
+});
+
 // ---------------------------------------------------------------------------
 // MENU PROVIDERS
 // ---------------------------------------------------------------------------

@@ -1088,9 +1088,21 @@ class UserApiService {
     if (cleanQuery.isEmpty) return [];
 
     try {
+      final queryParams = <String>[
+        'query=${Uri.encodeComponent(cleanQuery)}',
+        'page=$page',
+        'size=$size',
+      ];
+      if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
+      if (latitude != null && (latitude - 18.922).abs() > 0.01 && latitude != 0) queryParams.add('latitude=$latitude');
+      if (longitude != null && (longitude - 72.8347).abs() > 0.01 && longitude != 0) queryParams.add('longitude=$longitude');
+      if (addressId != null && addressId.isNotEmpty) queryParams.add('addressId=$addressId');
+      if (latitude != null || longitude != null) queryParams.add('radiusInKm=$radiusInKm');
+      if (vegOnly) queryParams.add('vegOnly=true');
+
       final List<String> candidateUrls = [
-        '$baseUrl/api/v1/customer/dishes/search/smart?query=${Uri.encodeComponent(cleanQuery)}${cityId != null && cityId.isNotEmpty ? "&cityId=$cityId" : ""}',
-        '$baseUrl/api/v1/customer/dishes/search?query=${Uri.encodeComponent(cleanQuery)}${cityId != null && cityId.isNotEmpty ? "&cityId=$cityId" : ""}',
+        '$baseUrl/api/v1/customer/dishes/search/smart?${queryParams.join('&')}',
+        '$baseUrl/api/v1/customer/dishes/search?${queryParams.join('&')}',
         '$baseUrl/api/v1/customer/dishes/search?query=${Uri.encodeComponent(cleanQuery)}',
       ];
 
@@ -1114,6 +1126,47 @@ class UserApiService {
       return [];
     } catch (e) {
       if (kDebugMode) print('searchDishesSmart error: $e');
+      return [];
+    }
+  }
+
+  /// Search Restaurants: GET /api/restaurants/search
+  Future<List<RestaurantModel>> searchRestaurants(
+    String query, {
+    String? cityId,
+    double? latitude,
+    double? longitude,
+    String? addressId,
+    bool sortByDistance = true,
+  }) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) return [];
+
+    try {
+      final queryParams = <String>['query=${Uri.encodeComponent(cleanQuery)}'];
+      if (cityId != null && cityId.isNotEmpty) queryParams.add('cityId=$cityId');
+
+      if (latitude != null && (latitude - 18.922).abs() > 0.01 && latitude != 0) {
+        queryParams.add('latitude=$latitude');
+      }
+      if (longitude != null && (longitude - 72.8347).abs() > 0.01 && longitude != 0) {
+        queryParams.add('longitude=$longitude');
+      }
+      if (addressId != null && addressId.isNotEmpty) queryParams.add('addressId=$addressId');
+      if (sortByDistance) queryParams.add('sortByDistance=true');
+
+      final url = Uri.parse('$baseUrl/api/restaurants/search?${queryParams.join('&')}');
+      final headers = await _getHeaders();
+
+      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final responseData = _handleResponse(response);
+
+      if (responseData is List) {
+        return responseData.map((e) => RestaurantModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) print('searchRestaurants error: $e');
       return [];
     }
   }

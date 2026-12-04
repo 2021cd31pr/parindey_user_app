@@ -15,6 +15,10 @@ class RestaurantModel {
   final String? description;
   final double? latitude;
   final double? longitude;
+  final double? discountPercent;
+  final String? discountLabel;
+  final double? swiggyCommissionPercent;
+  final double? hotelCommissionPercent;
 
   RestaurantModel({
     required this.id,
@@ -33,6 +37,10 @@ class RestaurantModel {
     this.description,
     this.latitude,
     this.longitude,
+    this.discountPercent,
+    this.discountLabel,
+    this.swiggyCommissionPercent,
+    this.hotelCommissionPercent,
   });
 
   static String? _parseImageUrl(dynamic url) {
@@ -86,6 +94,19 @@ class RestaurantModel {
         (json['lng'] as num?)?.toDouble() ??
         (json['location']?['lng'] as num?)?.toDouble();
 
+    double? swiggyComm = (json['swiggyCommissionPercent'] as num?)?.toDouble() ?? (json['swiggyCommission'] as num?)?.toDouble();
+    double? hotelComm = (json['hotelCommissionPercent'] as num?)?.toDouble() ?? (json['hotelCommission'] as num?)?.toDouble();
+
+    double? discPct = (json['discountPercent'] as num?)?.toDouble() ?? (json['discountPercentage'] as num?)?.toDouble();
+    if (discPct == null && swiggyComm != null && hotelComm != null && swiggyComm > hotelComm) {
+      discPct = swiggyComm - hotelComm;
+    }
+
+    String? discLabel = json['discountLabel']?.toString();
+    if (discLabel == null && discPct != null && discPct > 0) {
+      discLabel = '${discPct.toStringAsFixed(discPct % 1 == 0 ? 0 : 1)}% OFF';
+    }
+
     return RestaurantModel(
       id: json['id']?.toString() ?? json['restaurantId']?.toString() ?? '',
       name: json['name']?.toString() ?? json['restaurantName']?.toString() ?? 'Unnamed Restaurant',
@@ -103,6 +124,10 @@ class RestaurantModel {
       description: descVal,
       latitude: latVal,
       longitude: lngVal,
+      discountPercent: discPct,
+      discountLabel: discLabel,
+      swiggyCommissionPercent: swiggyComm,
+      hotelCommissionPercent: hotelComm,
     );
   }
 }

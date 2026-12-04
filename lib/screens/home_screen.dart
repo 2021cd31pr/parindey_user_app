@@ -1323,6 +1323,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
 
+            // Search Results Section for Matching Restaurants
+            if (searchQuery.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 8.0),
+                  child: Text(
+                    'Restaurants matching "$searchQuery"',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+                  ),
+                ),
+              ),
+              ref.watch(searchRestaurantsProvider(searchQuery)).when(
+                data: (searchRestaurants) {
+                  if (searchRestaurants.isEmpty) {
+                    return const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                        child: Text('No matching restaurants found', style: TextStyle(color: Colors.grey)),
+                      ),
+                    );
+                  }
+                  return _buildRestaurantSliverList(searchRestaurants);
+                },
+                loading: () => const SliverToBoxAdapter(child: RestaurantCardShimmer()),
+                error: (_, __) => const SliverToBoxAdapter(child: SizedBox.shrink()),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 16)),
+            ],
+
             // Home Food Recommendation Engine Section (Placed JUST ABOVE Restaurants Section)
             if (searchQuery.isEmpty)
               SliverToBoxAdapter(
@@ -1587,19 +1616,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                       ),
-                      const Positioned(
-                        bottom: 12,
-                        left: 16,
-                        child: Text(
-                          'FLAT 20% OFF',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
+                      if (restaurant.discountLabel != null || (restaurant.discountPercent ?? 0) > 0)
+                        Positioned(
+                          bottom: 12,
+                          left: 16,
+                          child: Text(
+                            restaurant.discountLabel ?? '${restaurant.discountPercent!.toStringAsFixed(0)}% OFF',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -1650,6 +1680,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     style: const TextStyle(color: Colors.grey, fontSize: 13),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (restaurant.distanceKm != null && restaurant.distanceKm! > 0) ...[
+                        const Icon(Icons.location_on, size: 14, color: Colors.grey),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${restaurant.distanceKm!.toStringAsFixed(1)} km',
+                          style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      if (restaurant.discountLabel != null || (restaurant.discountPercent ?? 0) > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(4)),
+                          child: Text(
+                            'Save ${restaurant.discountLabel ?? "${restaurant.discountPercent!.toStringAsFixed(0)}% OFF"} vs other apps',
+                            style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                    ],
                   ),
                   if (restaurant.description != null && restaurant.description!.isNotEmpty) ...[
                     const SizedBox(height: 4),
