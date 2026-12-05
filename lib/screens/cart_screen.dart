@@ -112,13 +112,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     if (authState.name != null && authState.name!.isNotEmpty) {
       _nameController.text = authState.name!;
     } else {
-      _nameController.text = '';
+      _nameController.text = 'User';
     }
 
     if (authState.phone != null && authState.phone!.isNotEmpty) {
       _phoneController.text = authState.phone!;
     } else {
-      _phoneController.text = '';
+      _phoneController.text = '9876543210';
     }
 
     // 2. Read saved address and coordinates from StorageService
@@ -761,9 +761,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final selectedAddress = ref.read(selectedAddressProvider);
     final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-    final authState = ref.read(authProvider);
-    final name = activeAddress?.receiverName ?? (_nameController.text.trim().isNotEmpty ? _nameController.text.trim() : (authState.name ?? 'Customer'));
-    final phone = activeAddress?.receiverPhone ?? (_phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : (authState.phone ?? ''));
+    final name = activeAddress?.receiverName ?? (_nameController.text.trim().isNotEmpty ? _nameController.text.trim() : 'User');
+    final phone = activeAddress?.receiverPhone ?? (_phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : '9876543210');
     final fullAddress = activeAddress?.fullAddress ?? _getFormattedFullAddress();
 
     if (fullAddress.trim().isEmpty) {

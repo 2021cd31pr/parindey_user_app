@@ -104,10 +104,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
     if (!mounted) return;
     final authState = ref.read(authProvider);
 
-    if (!authState.isLoggedIn) {
+    if (!authState.isLoggedIn || authState.phone == null || authState.phone!.isEmpty) {
       Navigator.pushReplacementNamed(context, '/auth');
-    } else if (authState.name == null || authState.name!.trim().isEmpty) {
-      Navigator.pushReplacementNamed(context, '/signup-profile');
     } else {
       Navigator.pushReplacementNamed(context, '/home');
     }

@@ -339,7 +339,7 @@ class _AddressFormSheetState extends ConsumerState<_AddressFormSheet> {
     _landmarkController = TextEditingController(text: addr?.landmark ?? '');
     _cityStateController = TextEditingController(text: cState);
     _pincodeController = TextEditingController(text: pin);
-    _nameController = TextEditingController(text: addr?.receiverName ?? authState.name ?? '');
+    _nameController = TextEditingController(text: addr?.receiverName ?? authState.name ?? 'User');
     _phoneController = TextEditingController(text: addr?.receiverPhone ?? authState.phone ?? '');
     _lat = addr?.latitude;
     _lng = addr?.longitude;
