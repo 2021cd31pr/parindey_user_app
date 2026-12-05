@@ -293,13 +293,15 @@ class OrderHistoryScreen extends ConsumerWidget {
                                 ),
                                 icon: const Icon(Icons.navigation_outlined, size: 16),
                                 label: const Text('TRACK', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                                onPressed: () {
-                                  Navigator.push(
+                                onPressed: () async {
+                                  await Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) => OrderTrackingScreen(orderId: order.id, order: order),
                                     ),
                                   );
+                                  // Refresh the orders list when returning from the tracking screen
+                                  ref.invalidate(customerOrdersProvider);
                                 },
                               ),
                               if (!isCancelled) ...[
