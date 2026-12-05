@@ -16,8 +16,8 @@ class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   void _showEditProfileBottomSheet(BuildContext context, WidgetRef ref, AuthState authState) async {
-    final nameController = TextEditingController(text: authState.name ?? 'Parindey Customer');
-    final phoneController = TextEditingController(text: authState.phone ?? '9876543210');
+    final nameController = TextEditingController(text: authState.name ?? '');
+    final phoneController = TextEditingController(text: authState.phone ?? '');
 
     final hNo = await StorageService.getString('userHouseNo') ?? '';
     final stArea = await StorageService.getString('userStreetArea') ?? '';
@@ -503,10 +503,10 @@ class ProfileScreen extends ConsumerWidget {
 
     final displayName = (authState.name != null && authState.name!.isNotEmpty)
         ? authState.name!
-        : 'Parindey Customer';
+        : 'Customer';
     final displayPhone = (authState.phone != null && authState.phone!.isNotEmpty)
         ? authState.phone!
-        : '9999999999';
+        : '';
     final displayEmail = (authState.email != null && authState.email!.isNotEmpty)
         ? authState.email!
         : null;
