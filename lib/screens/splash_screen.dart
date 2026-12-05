@@ -96,19 +96,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
       }
     } catch (_) {}
 
-    // 3. Ensure Auth State is read from StorageService before routing decision
-    await ref.read(authProvider.notifier).checkLoginStatus();
-
     await Future.delayed(const Duration(milliseconds: 1400));
 
     if (!mounted) return;
-    final authState = ref.read(authProvider);
-
-    if (!authState.isLoggedIn || authState.phone == null || authState.phone!.isEmpty) {
-      Navigator.pushReplacementNamed(context, '/auth');
-    } else {
-      Navigator.pushReplacementNamed(context, '/home');
-    }
+    Navigator.pushReplacementNamed(context, '/auth');
   }
 
   @override
