@@ -224,6 +224,74 @@ class CategoryCarouselShimmer extends StatelessWidget {
   }
 }
 
+class HomeRecommendationShimmer extends StatelessWidget {
+  const HomeRecommendationShimmer({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: const [
+              ShimmerWidget.rectangular(width: 200, height: 20),
+              ShimmerWidget.rectangular(width: 80, height: 30, shapeBorder: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20)))),
+            ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 10),
+          child: ShimmerWidget.rectangular(width: 140, height: 24),
+        ),
+        SizedBox(
+          height: 215,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: 3,
+            itemBuilder: (context, index) {
+              return Container(
+                width: 170,
+                margin: const EdgeInsets.only(right: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      ShimmerWidget.rectangular(height: 95),
+                      SizedBox(height: 12),
+                      ShimmerWidget.rectangular(height: 14, width: 140),
+                      SizedBox(height: 8),
+                      ShimmerWidget.rectangular(height: 12, width: 100),
+                      SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          ShimmerWidget.rectangular(height: 16, width: 40),
+                          ShimmerWidget.rectangular(height: 24, width: 50, shapeBorder: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6)))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
+
 class CategoryChipShimmer extends StatelessWidget {
   const CategoryChipShimmer({super.key});
 
