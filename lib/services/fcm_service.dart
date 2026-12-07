@@ -32,6 +32,22 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   String title = message.notification?.title ?? message.data['title'] ?? 'Parindey Order Update';
   String body = message.notification?.body ?? message.data['body'] ?? message.data['message'] ?? 'Your order status has been updated';
   final orderId = message.data['orderId']?.toString();
+  final status = message.data['status']?.toString().toUpperCase() ?? '';
+
+  int progress = 0;
+  bool isOngoing = false;
+  if (status.isNotEmpty) {
+    if (status == 'PLACED') progress = 1;
+    else if (status == 'ACCEPTED') progress = 2;
+    else if (status == 'PREPARING') progress = 3;
+    else if (status == 'READY') progress = 4;
+    else if (status == 'OUT_FOR_DELIVERY') progress = 5;
+    else if (status == 'DELIVERED') progress = 6;
+
+    if (progress > 0 && progress < 6) {
+      isOngoing = true; // Pin notification while order is active
+    }
+  }
 
   await localNotifications.show(
     message.hashCode,
@@ -45,6 +61,12 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
         importance: Importance.max,
         priority: Priority.high,
         icon: '@mipmap/ic_launcher',
+        showProgress: progress > 0,
+        maxProgress: 6,
+        progress: progress,
+        indeterminate: false,
+        ongoing: isOngoing,
+        autoCancel: !isOngoing,
       ),
     ),
     payload: orderId,
@@ -123,8 +145,24 @@ class FcmService {
       RemoteNotification? notification = message.notification;
       AndroidNotification? android = message.notification?.android;
       final orderId = message.data['orderId']?.toString();
+      final status = message.data['status']?.toString().toUpperCase() ?? '';
 
       if (notification != null) {
+        int progress = 0;
+        bool isOngoing = false;
+        if (status.isNotEmpty) {
+          if (status == 'PLACED') progress = 1;
+          else if (status == 'ACCEPTED') progress = 2;
+          else if (status == 'PREPARING') progress = 3;
+          else if (status == 'READY') progress = 4;
+          else if (status == 'OUT_FOR_DELIVERY') progress = 5;
+          else if (status == 'DELIVERED') progress = 6;
+
+          if (progress > 0 && progress < 6) {
+            isOngoing = true; // Pin notification while order is active
+          }
+        }
+
         _localNotifications.show(
           notification.hashCode,
           notification.title,
@@ -137,6 +175,12 @@ class FcmService {
               importance: Importance.max,
               priority: Priority.high,
               icon: android?.smallIcon ?? '@mipmap/ic_launcher',
+              showProgress: progress > 0,
+              maxProgress: 6,
+              progress: progress,
+              indeterminate: false,
+              ongoing: isOngoing,
+              autoCancel: !isOngoing,
             ),
           ),
           payload: orderId,

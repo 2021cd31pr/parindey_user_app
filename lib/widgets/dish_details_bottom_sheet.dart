@@ -28,13 +28,10 @@ class DishDetailsBottomSheet extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-        child: DishDetailsBottomSheet(
-          dish: dish,
-          restaurantId: restaurantId,
-          restaurantName: restaurantName,
-        ),
+      builder: (context) => DishDetailsBottomSheet(
+        dish: dish,
+        restaurantId: restaurantId,
+        restaurantName: restaurantName,
       ),
     );
   }

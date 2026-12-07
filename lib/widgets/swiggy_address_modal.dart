@@ -16,10 +16,7 @@ class SwiggyAddressModal {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-        child: const _AddressSelectionSheet(),
-      ),
+      builder: (context) => const _AddressSelectionSheet(),
     );
   }
 
@@ -34,10 +31,7 @@ class SwiggyAddressModal {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-        child: _AddressFormSheet(addressToEdit: addressToEdit),
-      ),
+      builder: (context) => _AddressFormSheet(addressToEdit: addressToEdit),
     );
   }
 }

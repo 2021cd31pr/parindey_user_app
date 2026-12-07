@@ -576,17 +576,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final selectedCity = ref.watch(selectedCityProvider);
 
     if (_isLoadingRecommendations) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text('Recommended For You ⭐', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black87)),
-          ),
-          CategoryCarouselShimmer(),
-          SizedBox(height: 12),
-        ],
-      );
+      return const HomeRecommendationShimmer();
     }
 
     if (recs != null && (recs.comingSoon == true || recs.serviceAvailable == false)) {
@@ -595,7 +585,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     if (recs == null) {
       _fetchHomeRecommendations();
-      return const CategoryCarouselShimmer();
+      return const HomeRecommendationShimmer();
     }
 
     if (recs.isEmpty) return const SizedBox.shrink();
