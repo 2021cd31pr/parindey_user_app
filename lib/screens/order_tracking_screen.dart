@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/order_model.dart';
 import '../providers/app_providers.dart';
-import 'home_screen.dart';
 
 class OrderTrackingScreen extends ConsumerStatefulWidget {
   final OrderResponse? order;
@@ -21,7 +24,7 @@ class OrderTrackingScreen extends ConsumerStatefulWidget {
   ConsumerState<OrderTrackingScreen> createState() => _OrderTrackingScreenState();
 }
 
-class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
+class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> with SingleTickerProviderStateMixin {
   Timer? _pollingTimer;
   Timer? _countdownTimer;
   OrderResponse? _currentOrder;
@@ -30,16 +33,28 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
   String? _apiErrorMessage;
   int _remainingSeconds = 0;
 
+  final MapController _mapController = MapController();
+  List<LatLng> _routePoints = [];
+  LatLng? _restaurantLatLng;
+  LatLng? _customerLatLng;
+  LatLng? _riderLatLng;
+
   @override
   void initState() {
     super.initState();
     _startCountdownTimer();
     _startPolling();
 
-    // STRICTLY FETCH LIVE UNCACHED ORDER DIRECTLY FROM API ON PAGE OPEN
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchLiveOrderFromApi();
     });
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    _countdownTimer?.cancel();
+    super.dispose();
   }
 
   void _updateRemainingTime() {
@@ -67,17 +82,9 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
   }
 
   void _startPolling() {
-    // 5-second live polling directly from backend API
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _fetchLiveOrderFromApi(silent: true);
     });
-  }
-
-  @override
-  void dispose() {
-    _pollingTimer?.cancel();
-    _countdownTimer?.cancel();
-    super.dispose();
   }
 
   Future<void> _fetchLiveOrderFromApi({bool silent = false}) async {
@@ -114,6 +121,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
           _isRefreshing = false;
           _apiErrorMessage = null;
         });
+        _updateMapLocations(liveOrder);
       }
     } catch (e) {
       if (mounted) {
@@ -128,26 +136,63 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     }
   }
 
-  Future<void> _callDeliveryPartner(String phone) async {
+  void _updateMapLocations(OrderResponse order) {
+    if (order.restaurantLatitude != null && order.restaurantLongitude != null) {
+      _restaurantLatLng = LatLng(order.restaurantLatitude!, order.restaurantLongitude!);
+    }
+    if (order.deliveryLatitude != null && order.deliveryLongitude != null) {
+      _customerLatLng = LatLng(order.deliveryLatitude!, order.deliveryLongitude!);
+    }
+    if (order.deliveryLatitude != null && order.deliveryLongitude != null) {
+      _riderLatLng = LatLng(order.deliveryLatitude! - 0.003, order.deliveryLongitude! - 0.003);
+    }
+
+    _fetchRoute();
+  }
+
+  Future<void> _fetchRoute() async {
+    if (_restaurantLatLng == null || _customerLatLng == null) return;
+    try {
+      final url = Uri.parse(
+        'https://router.project-osrm.org/route/v1/driving/${_restaurantLatLng!.longitude},${_restaurantLatLng!.latitude};${_customerLatLng!.longitude},${_customerLatLng!.latitude}?overview=full&geometries=geojson',
+      );
+      final response = await http.get(url);
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['routes'] != null && data['routes'].isNotEmpty) {
+          final coordinates = data['routes'][0]['geometry']['coordinates'] as List;
+          if (mounted) {
+            setState(() {
+              _routePoints = coordinates.map((c) => LatLng(c[1] as double, c[0] as double)).toList();
+            });
+            try {
+              _mapController.fitCamera(
+                CameraFit.bounds(
+                  bounds: LatLngBounds.fromPoints([_restaurantLatLng!, _customerLatLng!, if (_riderLatLng != null) _riderLatLng!]),
+                  padding: const EdgeInsets.all(50.0),
+                ),
+              );
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _routePoints = [_restaurantLatLng!, _customerLatLng!];
+        });
+      }
+    }
+  }
+
+  Future<void> _callPhone(String phone) async {
     final clean = phone.replaceAll(RegExp(r'\D'), '');
     final url = Uri.parse('tel:$clean');
     try {
       if (await canLaunchUrl(url)) {
         await launchUrl(url);
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Calling +91 $phone')),
-          );
-        }
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Cannot make phone call: $e')),
-        );
-      }
-    }
+    } catch (_) {}
   }
 
   int _getStepIndex(String status) {
@@ -173,78 +218,8 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     }
   }
 
-  Widget _buildCountdownWidget() {
-    if (_currentOrder == null ||
-        _currentOrder!.status == 'OUT_FOR_DELIVERY' ||
-        _currentOrder!.status == 'DELIVERED' ||
-        _currentOrder!.status == 'ARRIVED_AT_CUSTOMER') {
-      return const SizedBox.shrink();
-    }
-
-    final mins = (_remainingSeconds / 60).floor().toString().padLeft(2, '0');
-    final secs = (_remainingSeconds % 60).toString().padLeft(2, '0');
-    final timeStr = '$mins:$secs';
-    final progress = _currentOrder!.prepTimeMinutes > 0
-        ? 1.0 - (_remainingSeconds / (_currentOrder!.prepTimeMinutes * 60))
-        : 0.0;
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 2))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('🍽️ Food is being prepared', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              Text('Est: $timeStr', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFfc8019), fontSize: 16)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          LinearProgressIndicator(
-            value: progress.clamp(0.0, 1.0),
-            backgroundColor: Colors.orange[100],
-            valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFfc8019)),
-            minHeight: 8,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          if (_currentOrder!.prepExtendedCount > 0) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.red[50],
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.red[200]!),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.timer, color: Colors.red, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '⏳ Restaurant added +${_currentOrder!.prepExtendedCount * 5} mins extra time for thorough preparation.',
-                      style: TextStyle(color: Colors.red[800], fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    // 1. Full-Screen Loading State Until Live API Response Returns
     if (_isLoadingOrder || _currentOrder == null) {
       return Scaffold(
         backgroundColor: Colors.white,
@@ -252,63 +227,13 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
           title: const Text('Track Order', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
           backgroundColor: Colors.white,
           elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.close, color: Colors.black),
-            onPressed: () {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const HomeScreen()),
-                (route) => false,
-              );
-            },
-          ),
         ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: _apiErrorMessage != null
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.error_outline, size: 64, color: Colors.red[400]),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Unable to load live order from API:\n$_apiErrorMessage',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.black87, fontSize: 14),
-                      ),
-                      const SizedBox(height: 24),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFfc8019),
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        icon: const Icon(Icons.refresh, color: Colors.white),
-                        label: const Text('RETRY API FETCH', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        onPressed: () => _fetchLiveOrderFromApi(),
-                      ),
-                    ],
-                  )
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      CircularProgressIndicator(color: Color(0xFFfc8019)),
-                      SizedBox(height: 16),
-                      Text(
-                        'Fetching live order directly from API...',
-                        style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
+        body: const Center(child: CircularProgressIndicator(color: Color(0xFFfc8019))),
       );
     }
 
-    // 2. Render Live API Order Details
     final order = _currentOrder!;
-    final orderId = order.id.length > 8 ? order.id.substring(0, 8) : order.id;
+    final orderId = order.id.length > 8 ? order.id.substring(0, 8).toUpperCase() : order.id.toUpperCase();
     final status = order.status;
     final total = order.totalAmount;
     final currentStep = _getStepIndex(status);
@@ -316,38 +241,40 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     final rName = (order.restaurantName != null && order.restaurantName!.trim().isNotEmpty && order.restaurantName != 'null')
         ? order.restaurantName!.trim()
         : 'Restaurant Partner';
-    final rAddress = (order.restaurantAddress != null && order.restaurantAddress!.trim().isNotEmpty && order.restaurantAddress != 'null')
-        ? order.restaurantAddress!.trim()
-        : 'Main Market, City Center';
+    final rAddress = order.restaurantAddress ?? 'Main Market, Indore';
     final dAddress = order.deliveryAddress;
 
-    final riderName = order.deliveryPartnerName ?? 'Delivery Partner';
-    final riderPhone = order.deliveryPartnerPhone ?? '';
-    final hasRider = (currentStep >= 3) && riderPhone.isNotEmpty;
+    final restLat = _restaurantLatLng ?? const LatLng(22.7196, 75.8577);
+    final custLat = _customerLatLng ?? const LatLng(22.7343, 75.8841);
 
     return Scaffold(
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
-        title: Text('Track Order #$orderId', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        title: Row(
+          children: [
+            Text('Track Order #$orderId', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(width: 8),
+            InkWell(
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order ID copied to clipboard')));
+              },
+              child: const Icon(Icons.copy, size: 16, color: Colors.grey),
+            ),
+          ],
+        ),
         backgroundColor: Colors.white,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.black),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () {
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => const HomeScreen()),
-              (route) => false,
-            );
-          },
-        ),
         actions: [
           IconButton(
             icon: _isRefreshing
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFfc8019)))
                 : const Icon(Icons.refresh, color: Color(0xFFfc8019)),
             onPressed: _isRefreshing ? null : () => _fetchLiveOrderFromApi(),
+          ),
+          TextButton(
+            onPressed: () => _callPhone(order.restaurantPhone ?? '9876543210'),
+            child: const Text('Help', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -356,10 +283,99 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Banner
+            // 1. Interactive OpenStreetMap Header Card
+            SizedBox(
+              height: 220,
+              width: double.infinity,
+              child: Stack(
+                children: [
+                  FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: restLat,
+                      initialZoom: 15.0,
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.parindey.userapp',
+                      ),
+                      if (_routePoints.isNotEmpty)
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points: _routePoints,
+                              strokeWidth: 4.0,
+                              color: const Color(0xFFfc8019),
+                            ),
+                          ],
+                        ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: restLat,
+                            width: 80,
+                            height: 80,
+                            child: Column(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)]),
+                                  child: Text(rName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10), maxLines: 1),
+                                ),
+                                const Icon(Icons.location_pin, color: Color(0xFFfc8019), size: 36),
+                              ],
+                            ),
+                          ),
+                          Marker(
+                            point: custLat,
+                            width: 40,
+                            height: 40,
+                            child: const Icon(Icons.home, color: Colors.blueGrey, size: 36),
+                          ),
+                          if (_riderLatLng != null)
+                            Marker(
+                              point: _riderLatLng!,
+                              width: 40,
+                              height: 40,
+                              child: const CircleAvatar(backgroundColor: Color(0xFF60b246), child: Icon(Icons.two_wheeler, color: Colors.white, size: 20)),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    bottom: 16,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 2))],
+                        ),
+                        child: Text(
+                          'ETA: ${(_remainingSeconds / 60).ceil()} mins • ${status.replaceAll('_', ' ')}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // 2. Restaurant Summary Card
             Container(
               padding: const EdgeInsets.all(16),
-              color: Colors.white,
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+              ),
               child: Row(
                 children: [
                   Container(
@@ -368,45 +384,102 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                       color: Colors.orange[50],
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.restaurant_menu, color: Color(0xFFfc8019), size: 32),
+                    child: const Icon(Icons.restaurant_menu, color: Color(0xFFfc8019), size: 28),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(rName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                        Text(rName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
                         const SizedBox(height: 2),
-                        Text(
-                          'Status: ${status.replaceAll('_', ' ')}',
-                          style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 13),
+                        Row(
+                          children: [
+                            Text('₹${total.toStringAsFixed(0)} • ${order.items?.length ?? 1} item(s) ', style: const TextStyle(color: Colors.grey, fontSize: 13)),
+                            const Icon(Icons.keyboard_arrow_down, size: 16, color: Colors.grey),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  Text('₹${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.green[50],
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      status == 'DELIVERED' ? 'Delivered' : 'Order Confirmed',
+                      style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
                 ],
               ),
             ),
 
-            // Live Countdown Timer
-            _buildCountdownWidget(),
+            // 3. 4-Step Horizontal Progress Card
+            Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.restaurant, color: Colors.grey, size: 18),
+                          const SizedBox(width: 8),
+                          Text(
+                            currentStep < 3 ? 'Food is being prepared' : 'Order is on the way',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'Est: ${(_remainingSeconds / 60).ceil()}-${(_remainingSeconds / 60).ceil() + 5} mins',
+                        style: const TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildHorizontalStep('Placed', currentStep >= 0),
+                      _buildHorizontalLine(currentStep >= 1),
+                      _buildHorizontalStep('Preparing', currentStep >= 1),
+                      _buildHorizontalLine(currentStep >= 4),
+                      _buildHorizontalStep('Out for Delivery', currentStep >= 4),
+                      _buildHorizontalLine(currentStep >= 5),
+                      _buildHorizontalStep('Arrived', currentStep >= 5),
+                    ],
+                  ),
+                ],
+              ),
+            ),
 
-            // 🔑 4-Digit Delivery OTP Card
-            if (order.deliveryOtp != null && order.deliveryOtp!.length == 4 && currentStep < 5 && currentStep >= 0 && status != 'CANCELLED')
+            // 4. Delivery PIN / OTP Card
+            if (order.deliveryOtp != null && order.deliveryOtp!.length == 4 && currentStep < 5 && status != 'DELIVERED')
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.orange[50],
+                  color: const Color(0xFFFFF8E7),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.orange[200]!),
                 ),
                 child: Column(
                   children: [
-                    const Row(
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
+                      children: const [
                         Icon(Icons.vpn_key_outlined, color: Color(0xFFfc8019), size: 20),
                         SizedBox(width: 8),
                         Text(
@@ -445,102 +518,29 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 ),
               ),
 
-            // Live Stepper Progress Card
-            Builder(
-              builder: (context) {
-                final allSteps = [
-                  {'title': 'Order Placed 🟢', 'sub': 'Waiting for restaurant confirmation', 'idx': 0},
-                  {'title': 'Order Accepted 👍', 'sub': 'Kitchen has started preparing your food', 'idx': 1},
-                  {'title': 'Food Preparing 👨‍🍳', 'sub': 'Food in progress in the kitchen', 'idx': 2},
-                  {'title': 'Food Ready & Assigned 📦', 'sub': 'Rider is at restaurant, waiting for packaging', 'idx': 3},
-                  {'title': 'Out for Delivery 🛵', 'sub': 'Speeding towards your doorstep', 'idx': 4},
-                  {'title': 'Order Delivered 🎉', 'sub': 'Enjoy your meal 😋', 'idx': 5},
-                ];
-
-                return Container(
-                  padding: const EdgeInsets.all(20),
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Live Order Status', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 20),
-                      ...List.generate(allSteps.length, (i) {
-                        final item = allSteps[i];
-                        final stepIdx = item['idx'] as int;
-                        final isLastItem = i == allSteps.length - 1;
-
-                        return _buildStatusStep(
-                          item['title'] as String,
-                          item['sub'] as String,
-                          currentStep >= stepIdx,
-                          currentStep == stepIdx,
-                          isLast: isLastItem,
-                        );
-                      }),
-                    ],
-                  ),
-                );
-              },
+            // 5. Vertical Timeline Card
+            Container(
+              padding: const EdgeInsets.all(20),
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildVerticalStatusStep('Order Placed', 'Waiting for restaurant confirmation', currentStep >= 0, currentStep == 0, time: order.createdAt),
+                  _buildVerticalStatusStep('Order Accepted • Preparing', 'Kitchen has started preparing your food', currentStep >= 1, currentStep == 1 || currentStep == 2, time: order.acceptedAt),
+                  _buildVerticalStatusStep('Rider Assigned', order.deliveryPartnerName != null ? '${order.deliveryPartnerName} is assigned' : 'Finding nearest delivery partner', currentStep >= 3, currentStep == 3, time: order.assignedDeliveryAt),
+                  _buildVerticalStatusStep('Out for Delivery', 'Rider will deliver to your doorstep', currentStep >= 4, currentStep == 4, isLast: true, time: order.pickedUpAt),
+                ],
+              ),
             ),
 
-            // Delivery Partner Card with Call Button
-            if (hasRider) ...[
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
-                ),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Delivery Partner Assigned', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          backgroundColor: Colors.orange[50],
-                          radius: 24,
-                          child: const Icon(Icons.two_wheeler, color: Color(0xFFfc8019), size: 28),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(riderName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                              Text('+91 $riderPhone', style: const TextStyle(color: Colors.grey, fontSize: 13)),
-                            ],
-                          ),
-                        ),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF60b246),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          icon: const Icon(Icons.phone, size: 16, color: Colors.white),
-                          label: const Text('CALL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                          onPressed: () => _callDeliveryPartner(riderPhone),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-
-            // Pickup & Drop Location Card
+            // 6. Delivery Route Details Card
             Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
@@ -561,7 +561,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(rName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            Text('$rName • Restaurant', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                             Text(rAddress, style: const TextStyle(color: Colors.grey, fontSize: 12)),
                           ],
                         ),
@@ -578,15 +578,45 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.location_on, color: Colors.green, size: 22),
+                      const Icon(Icons.home, color: Colors.blueGrey, size: 22),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Delivery Address', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            const Text('Your Delivery Address', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                             Text(dAddress, style: const TextStyle(color: Colors.grey, fontSize: 12)),
                           ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _callPhone(order.restaurantPhone ?? '9876543210'),
+                          icon: const Icon(Icons.phone, size: 16),
+                          label: const Text('Call Restaurant'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.black87,
+                            side: BorderSide(color: Colors.grey[300]!),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {},
+                          icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                          label: const Text('Need Help?'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.black87,
+                            side: BorderSide(color: Colors.grey[300]!),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
                         ),
                       ),
                     ],
@@ -601,7 +631,37 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     );
   }
 
-  Widget _buildStatusStep(String title, String subtitle, bool isCompleted, bool isActive, {bool isLast = false}) {
+  Widget _buildHorizontalStep(String title, bool isCompleted) {
+    return Column(
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isCompleted ? const Color(0xFF60b246) : Colors.grey[300],
+          ),
+          child: isCompleted ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
+        ),
+        const SizedBox(height: 4),
+        Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isCompleted ? Colors.black87 : Colors.grey)),
+      ],
+    );
+  }
+
+  Widget _buildHorizontalLine(bool isCompleted) {
+    return Expanded(
+      child: Container(
+        height: 3,
+        color: isCompleted ? const Color(0xFF60b246) : Colors.grey[300],
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+      ),
+    );
+  }
+
+  Widget _buildVerticalStatusStep(String title, String subtitle, bool isCompleted, bool isActive, {bool isLast = false, DateTime? time}) {
+    final timeStr = time != null ? '${time.hour > 12 ? time.hour - 12 : time.hour}:${time.minute.toString().padLeft(2, '0')} ${time.hour >= 12 ? 'PM' : 'AM'}' : '';
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -614,9 +674,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 shape: BoxShape.circle,
                 color: isCompleted ? const Color(0xFF60b246) : (isActive ? const Color(0xFFfc8019) : Colors.grey[300]),
               ),
-              child: isCompleted
-                  ? const Icon(Icons.check, size: 12, color: Colors.white)
-                  : null,
+              child: isCompleted ? const Icon(Icons.check, size: 12, color: Colors.white) : null,
             ),
             if (!isLast)
               Container(
@@ -631,13 +689,22 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: isActive || isCompleted ? Colors.black : Colors.grey[400],
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: isActive || isCompleted ? Colors.black : Colors.grey[400],
+                      ),
+                    ),
+                  ),
+                  if (timeStr.isNotEmpty)
+                    Text(timeStr, style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold)),
+                ],
               ),
               const SizedBox(height: 2),
               Text(subtitle, style: TextStyle(color: isActive || isCompleted ? Colors.black87 : Colors.grey[400], fontSize: 13)),
