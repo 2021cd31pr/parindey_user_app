@@ -193,28 +193,7 @@ class FcmService {
         );
       }
 
-      // Show top SnackBar Banner if foreground
-      if (context.mounted && notification != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${notification.title}: ${notification.body}'),
-            backgroundColor: const Color(0xFF60b246),
-            duration: const Duration(seconds: 4),
-            action: orderId != null && orderId.isNotEmpty
-                ? SnackBarAction(
-                    label: 'TRACK',
-                    textColor: Colors.white,
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => OrderTrackingScreen(orderId: orderId)),
-                      );
-                    },
-                  )
-                : null,
-          ),
-        );
-      }
+      // No top SnackBar banner anymore; we just use the heads-up notification.
     });
 
     // 6. Tap Notification When App is in Background
