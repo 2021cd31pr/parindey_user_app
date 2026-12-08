@@ -445,7 +445,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 ),
               ),
 
-            // Live Stepper Progress Card (Shows Last 2 Stages Only)
+            // Live Stepper Progress Card
             Builder(
               builder: (context) {
                 final allSteps = [
@@ -456,10 +456,6 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                   {'title': 'Out for Delivery 🛵', 'sub': 'Speeding towards your doorstep', 'idx': 4},
                   {'title': 'Order Delivered 🎉', 'sub': 'Enjoy your meal 😋', 'idx': 5},
                 ];
-
-                int endIndex = currentStep.clamp(1, allSteps.length - 1);
-                int startIndex = endIndex - 1;
-                final visibleSteps = [allSteps[startIndex], allSteps[endIndex]];
 
                 return Container(
                   padding: const EdgeInsets.all(20),
@@ -474,15 +470,15 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                     children: [
                       const Text('Live Order Status', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 20),
-                      ...List.generate(visibleSteps.length, (i) {
-                        final item = visibleSteps[i];
+                      ...List.generate(allSteps.length, (i) {
+                        final item = allSteps[i];
                         final stepIdx = item['idx'] as int;
-                        final isLastItem = i == visibleSteps.length - 1;
+                        final isLastItem = i == allSteps.length - 1;
 
                         return _buildStatusStep(
                           item['title'] as String,
                           item['sub'] as String,
-                          currentStep > stepIdx || (stepIdx == 5 && currentStep == 5),
+                          currentStep >= stepIdx,
                           currentStep == stepIdx,
                           isLast: isLastItem,
                         );
