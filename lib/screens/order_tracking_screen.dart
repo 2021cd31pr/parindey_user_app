@@ -252,13 +252,23 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> with 
       appBar: AppBar(
         title: Row(
           children: [
-            Text('Track Order #$orderId', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Track Order #$orderId',
+                style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 15),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 4),
             InkWell(
               onTap: () {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order ID copied to clipboard')));
               },
-              child: const Icon(Icons.copy, size: 16, color: Colors.grey),
+              child: const Padding(
+                padding: EdgeInsets.all(4.0),
+                child: Icon(Icons.copy, size: 16, color: Colors.grey),
+              ),
             ),
           ],
         ),
