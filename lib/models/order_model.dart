@@ -101,6 +101,7 @@ class OrderResponse {
   final double couponDiscount;
   final String? appliedCouponCode;
   final double distanceKm;
+  final String? deliveryOtp;
 
   OrderResponse({
     required this.id,
@@ -143,6 +144,7 @@ class OrderResponse {
     this.couponDiscount = 0.0,
     this.appliedCouponCode,
     this.distanceKm = 0.0,
+    this.deliveryOtp,
   });
 
   factory OrderResponse.fromJson(Map<String, dynamic> json) {
@@ -196,6 +198,7 @@ class OrderResponse {
       couponDiscount: cDiscount,
       appliedCouponCode: json['appliedCouponCode']?.toString() ?? json['couponCode']?.toString(),
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
+      deliveryOtp: json['deliveryOtp']?.toString(),
     );
   }
 }

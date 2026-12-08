@@ -392,6 +392,59 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
             // Live Countdown Timer
             _buildCountdownWidget(),
 
+            // 🔑 4-Digit Delivery OTP Card
+            if (order.deliveryOtp != null && order.deliveryOtp!.length == 4 && currentStep < 5 && currentStep >= 0 && status != 'CANCELLED')
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.orange[50],
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.orange[200]!),
+                ),
+                child: Column(
+                  children: [
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.vpn_key_outlined, color: Color(0xFFfc8019), size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'Delivery PIN / OTP',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: order.deliveryOtp!.split('').map((digit) {
+                        return Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.orange[300]!),
+                            boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 2, offset: Offset(0, 1))],
+                          ),
+                          child: Text(
+                            digit,
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.black87),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Share this 4-digit OTP with your delivery partner only after receiving your food.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.black54, fontSize: 12, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+
             // Live Stepper Progress Card (Shows Last 2 Stages Only)
             Builder(
               builder: (context) {
