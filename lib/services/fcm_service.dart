@@ -67,6 +67,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
         indeterminate: false,
         ongoing: isOngoing,
         autoCancel: !isOngoing,
+        color: const Color(0xFF60b246), // Green color for progress bar
+        colorized: true,
       ),
     ),
     payload: orderId,
@@ -181,6 +183,8 @@ class FcmService {
               indeterminate: false,
               ongoing: isOngoing,
               autoCancel: !isOngoing,
+              color: const Color(0xFF60b246), // Green color for progress bar
+              colorized: true,
             ),
           ),
           payload: orderId,
