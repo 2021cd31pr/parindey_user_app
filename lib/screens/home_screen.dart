@@ -156,13 +156,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     setState(() => _isInitializing = true);
-    final pos = await LocationService.getCurrentLocation(
-      onError: (msg) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-        }
-      },
-    );
+    final pos = await LocationService.getCurrentLocation();
 
     if (pos == null) {
       if (mounted) setState(() => _isInitializing = false);
@@ -190,8 +184,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           // If the city is Indore, do not force the nearby GPS filter.
           // Otherwise, fetch and show nearby restaurants
           if (userCity.toLowerCase() != 'indore') {
-            final nearby = await api.getNearbyRestaurants(latitude: pos.latitude, longitude: pos.longitude, radiusInKm: 15.0);
-            setState(() => gpsNearbyRestaurants = nearby);
+            api.getNearbyRestaurants(latitude: pos.latitude, longitude: pos.longitude, radiusInKm: 15.0).then((nearby) {
+              if (mounted) setState(() => gpsNearbyRestaurants = nearby);
+            });
           } else {
              // For Indore, we want to show all restaurants by default
             setState(() => gpsNearbyRestaurants = null);
