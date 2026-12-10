@@ -41,6 +41,23 @@ class OrderHistoryScreen extends ConsumerWidget {
     return 'Main Market, Indore';
   }
 
+  String? _getDishImageUrl(OrderResponse order) {
+    if (order.items == null || order.items!.isEmpty) return null;
+    for (final rawItem in order.items!) {
+      if (rawItem is Map) {
+        final itemMap = Map<String, dynamic>.from(rawItem);
+        final img = itemMap['imageUrl']?.toString() ??
+            itemMap['image']?.toString() ??
+            itemMap['dishImageUrl']?.toString() ??
+            itemMap['photo']?.toString();
+        if (img != null && img.trim().isNotEmpty && img != 'null') {
+          return img.trim();
+        }
+      }
+    }
+    return null;
+  }
+
   void _reorderItems(BuildContext context, WidgetRef ref, OrderResponse order, String restaurantName) {
     final rawItems = order.items;
     final rId = order.restaurantId.isNotEmpty ? order.restaurantId : 'd4afb18f-307c-4af2-9aa3-6085bfd8e7ea';
@@ -187,6 +204,8 @@ class OrderHistoryScreen extends ConsumerWidget {
               final rAddress = _getRestaurantAddress(order, restaurants);
               final isCancelled = order.status.toUpperCase() == 'CANCELLED';
 
+              final String? dishImg = _getDishImageUrl(order);
+
               return Card(
                 margin: const EdgeInsets.only(bottom: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -201,13 +220,25 @@ class OrderHistoryScreen extends ConsumerWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF3E0),
-                              borderRadius: BorderRadius.circular(10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 50,
+                              height: 50,
+                              child: dishImg != null && dishImg.isNotEmpty
+                                  ? Image.network(
+                                      dishImg,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Container(
+                                        color: const Color(0xFFFFF3E0),
+                                        child: const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 24),
+                                      ),
+                                    )
+                                  : Container(
+                                      color: const Color(0xFFFFF3E0),
+                                      child: const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 24),
+                                    ),
                             ),
-                            child: const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 24),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -331,12 +362,52 @@ class OrderHistoryScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: Color(0xFFfc8019)),
         ),
-        error: (err, stack) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Text('Error loading orders: $err', style: const TextStyle(color: Colors.red)),
-          ),
-        ),
+        error: (err, stack) {
+          final isNetworkError = err.toString().toLowerCase().contains('socket') ||
+              err.toString().toLowerCase().contains('network') ||
+              err.toString().toLowerCase().contains('connection') ||
+              err.toString().toLowerCase().contains('failed');
+
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    isNetworkError ? Icons.wifi_off_rounded : Icons.error_outline,
+                    size: 80,
+                    color: isNetworkError ? Colors.orange[800] : Colors.red[400],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    isNetworkError ? 'No Internet Connection' : 'Something went wrong',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    isNetworkError
+                        ? 'Please check your network connection and try again.'
+                        : err.toString(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFfc8019),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    ),
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                    label: const Text('RETRY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    onPressed: () => ref.invalidate(customerOrdersProvider),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     ),
   );
