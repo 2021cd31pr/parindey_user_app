@@ -588,8 +588,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (recs.orderAgain.isNotEmpty)
-          _buildRecommendationRail('Order Again ↺', recs.orderAgain),
         if (recs.recommendedForYou.isNotEmpty)
           _buildRecommendationRail(
             'Recommended For You ⭐',

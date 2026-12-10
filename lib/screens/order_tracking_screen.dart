@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/order_model.dart';
 import '../providers/app_providers.dart';
+import 'cart_screen.dart';
 
 class OrderTrackingScreen extends ConsumerStatefulWidget {
   final OrderResponse? order;
@@ -343,7 +344,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> with 
                             height: 40,
                             child: const Icon(Icons.home, color: Colors.blueGrey, size: 36),
                           ),
-                          if (_riderLatLng != null)
+                          if (_riderLatLng != null && status != 'DELIVERED' && status != 'CANCELLED')
                             Marker(
                               point: _riderLatLng!,
                               width: 40,
@@ -427,7 +428,69 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> with 
               ),
             ),
 
-            // 3. 4-Step Horizontal Progress Card
+            if (status == 'DELIVERED')
+              Container(
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.green[50],
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.green[200]!),
+                ),
+                child: Column(
+                  children: [
+                    const CircleAvatar(
+                      backgroundColor: Color(0xFF60b246),
+                      radius: 32,
+                      child: Icon(Icons.check, color: Colors.white, size: 36),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text('Order Delivered Successfully! 🎉', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.black87)),
+                    const SizedBox(height: 6),
+                    Text('Thank you for ordering from $rName. Hope you enjoyed your meal!', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF60b246),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () {
+                          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const CartScreen()));
+                        },
+                        child: const Text('REORDER AGAIN', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (status == 'CANCELLED')
+              Container(
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.red[50],
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.red[200]!),
+                ),
+                child: Column(
+                  children: const [
+                    CircleAvatar(
+                      backgroundColor: Colors.red,
+                      radius: 32,
+                      child: Icon(Icons.close, color: Colors.white, size: 36),
+                    ),
+                    SizedBox(height: 16),
+                    Text('Order Cancelled 🔴', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.black87)),
+                    SizedBox(height: 6),
+                    Text('This order has been cancelled.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 13)),
+                  ],
+                ),
+              )
+            else ...[
+              // 3. 4-Step Horizontal Progress Card
             Container(
               padding: const EdgeInsets.all(16),
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -634,6 +697,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> with 
                 ],
               ),
             ),
+            ],
             const SizedBox(height: 30),
           ],
         ),
