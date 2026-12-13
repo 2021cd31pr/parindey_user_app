@@ -736,6 +736,59 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     _successRedirectTimer = Timer(const Duration(milliseconds: 1600), goTracking);
   }
 
+  void _showPaymentMethodPicker() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return Container(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Select Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                ],
+              ),
+              const Divider(),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(8)),
+                  child: const Icon(Icons.payment, color: Color(0xFFfc8019)),
+                ),
+                title: const Text('Razorpay Prepaid (UPI, Cards, NetBanking)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                trailing: _paymentMethod == 'ONLINE' ? const Icon(Icons.check_circle, color: Color(0xFFfc8019)) : null,
+                onTap: () {
+                  setState(() => _paymentMethod = 'ONLINE');
+                  Navigator.pop(ctx);
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(8)),
+                  child: const Icon(Icons.money, color: Color(0xFF60b246)),
+                ),
+                title: const Text('Cash on Delivery (COD)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                trailing: _paymentMethod == 'COD' ? const Icon(Icons.check_circle, color: Color(0xFF60b246)) : null,
+                onTap: () {
+                  setState(() => _paymentMethod = 'COD');
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _placeOrder(double computedTotal) async {
     FocusScope.of(context).unfocus();
 
@@ -1495,23 +1548,33 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        child: Text(
-                          '₹${quote.grandTotal.toStringAsFixed(0)}',
-                          key: ValueKey(quote.grandTotal.toStringAsFixed(0)),
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  InkWell(
+                    onTap: _showPaymentMethodPicker,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: Text(
+                            '₹${quote.grandTotal.toStringAsFixed(0)}',
+                            key: ValueKey(quote.grandTotal.toStringAsFixed(0)),
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                          ),
                         ),
-                      ),
-                      Text(
-                        _paymentMethod == 'ONLINE' ? 'RAZORPAY PREPAID' : 'CASH ON DELIVERY',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
-                      ),
-                    ],
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _paymentMethod == 'ONLINE' ? 'RAZORPAY PREPAID' : 'CASH ON DELIVERY',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(width: 2),
+                            const Icon(Icons.arrow_drop_down, size: 16, color: Color(0xFFfc8019)),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
