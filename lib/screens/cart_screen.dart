@@ -40,6 +40,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
   PricingQuoteResponse? _pricingQuote;
   bool _isLoadingQuote = false;
+  bool _isTaxesExpanded = false;
   String? _selectedCouponCode;
 
   String _paymentMethod = 'ONLINE'; // 'ONLINE' or 'COD'
@@ -1425,20 +1426,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Item Total (Food Subtotal)', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                                  const Text('Item Total', style: TextStyle(color: Colors.black87, fontSize: 13)),
                                   Text('₹${quote.foodSubtotal.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
                                 ],
                               ),
-                              if (quote.packagingCharge > 0) ...[
-                                const SizedBox(height: 10),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Text('Packaging Charge', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                                    Text('₹${quote.packagingCharge.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                                  ],
-                                ),
-                              ],
                               const SizedBox(height: 10),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1472,22 +1463,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                   ],
                                 ),
                               ],
-                              const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text('Platform Fee', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                                  Text('₹${quote.platformFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text('GST Taxes (${quote.gstRatePercent.toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.black87, fontSize: 13)),
-                                  Text('₹${quote.gstAmount.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                                ],
-                              ),
                               if (quote.couponDiscount > 0) ...[
                                 const SizedBox(height: 10),
                                 Row(
@@ -1502,6 +1477,70 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                       style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF60b246), fontSize: 13),
                                     ),
                                   ],
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+
+                              // Collapsible Taxes & Other Charges Dropdown
+                              InkWell(
+                                onTap: () => setState(() => _isTaxesExpanded = !_isTaxesExpanded),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 2),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Text('Taxes & other charges ', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                                          Icon(
+                                            _isTaxesExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                                            size: 18,
+                                            color: Colors.black87,
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        '₹${(quote.gstAmount + quote.platformFee + quote.packagingCharge).toStringAsFixed(2)}',
+                                        style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500, fontSize: 13),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+
+                              if (_isTaxesExpanded) ...[
+                                const SizedBox(height: 6),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 12),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text('GST Taxes (${quote.gstRatePercent.toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                                          Text('₹${quote.gstAmount.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          const Text('Platform Fee', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                                          Text('₹${quote.platformFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                                        ],
+                                      ),
+                                      if (quote.packagingCharge > 0) ...[
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Text('Packaging Charge', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                                            Text('₹${quote.packagingCharge.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                                          ],
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ),
                               ],
                               const Padding(

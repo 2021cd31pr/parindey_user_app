@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -452,9 +451,9 @@ class ProfileScreen extends ConsumerWidget {
     // Unauthenticated New User Sign In First Guard
     if (!authState.isLoggedIn) {
       return Scaffold(
-        backgroundColor: Colors.grey[100],
+        backgroundColor: const Color(0xFFF5F6F8),
         appBar: AppBar(
-          title: const Text('My Account', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          title: const Text('My Account', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18)),
           backgroundColor: Colors.white,
           elevation: 0,
         ),
@@ -501,9 +500,6 @@ class ProfileScreen extends ConsumerWidget {
     final displayPhone = (authState.phone != null && authState.phone!.isNotEmpty)
         ? authState.phone!
         : '';
-    final displayEmail = (authState.email != null && authState.email!.isNotEmpty)
-        ? authState.email!
-        : null;
 
     final selectedAddress = ref.watch(selectedAddressProvider);
     final savedAddresses = ref.watch(savedAddressesProvider);
@@ -513,156 +509,212 @@ class ProfileScreen extends ConsumerWidget {
         ? activeAddr.fullAddress
         : ((authState.address != null && authState.address!.isNotEmpty)
             ? authState.address!
-            : 'Tap EDIT to add your delivery address');
+            : 'Tap MANAGE to add your delivery address');
     displayAddress = displayAddress.replaceAll(RegExp(r'\s*\(Lat:.*, Lng:.*\)', caseSensitive: false), '');
 
     return Scaffold(
-      backgroundColor: Colors.grey[100],
+      backgroundColor: const Color(0xFFF5F6F8),
       appBar: AppBar(
-        title: const Text('My Account', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        title: const Text('My Account', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18)),
         backgroundColor: Colors.white,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.black),
       ),
-      body: ListView(
-        children: [
-          // Profile Details Header Container
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: const Color(0xFFfc8019),
-                  child: Text(
-                    displayName.substring(0, 1).toUpperCase(),
-                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(displayName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      Text('+91 $displayPhone', style: const TextStyle(color: Colors.grey, fontSize: 13)),
-                      if (displayEmail != null)
-                        Text(displayEmail, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                    ],
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => _showEditProfileBottomSheet(context, ref, authState),
-                  child: const Text('EDIT', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Swiggy-style Saved Address Card in Profile
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF3E0),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.home_filled, color: Color(0xFFfc8019), size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Delivery Address (${activeAddr?.label.toUpperCase() ?? "HOME"})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black)),
-                      const SizedBox(height: 4),
-                      Text(
-                        displayAddress,
-                        style: const TextStyle(color: Colors.black54, fontSize: 13, height: 1.3),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. User Profile Header Card
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [Color(0xFFFF9800), Color(0xFFFF5722)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                    ],
+                    ),
+                    child: Center(
+                      child: Text(
+                        displayName.isNotEmpty ? displayName.substring(0, 1).toUpperCase() : 'U',
+                        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   ),
-                ),
-                TextButton(
-                  onPressed: () => SwiggyAddressModal.showSelectionSheet(context, ref),
-                  child: const Text('MANAGE', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
-                ),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(displayName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+                        const SizedBox(height: 2),
+                        Text(displayPhone.isNotEmpty ? '+91 $displayPhone' : '', style: const TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w500)),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFfc8019),
+                      side: const BorderSide(color: Color(0xFFfc8019)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    ),
+                    icon: const Text('EDIT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFfc8019))),
+                    label: const Icon(Icons.edit_outlined, size: 14, color: Color(0xFFfc8019)),
+                    onPressed: () => _showEditProfileBottomSheet(context, ref, authState),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 16),
 
-          // Menu Options
-          _buildMenuItem(
-            context,
-            Icons.shopping_bag_outlined,
-            'Orders',
-            'Past orders history',
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const OrderHistoryScreen()));
-            },
-          ),
-          const SizedBox(height: 12),
-          _buildMenuItem(
-            context,
-            Icons.security_outlined,
-            'Terms of Service & Privacy Policy',
-            'Terms of service & privacy confirmation',
-            onTap: () => _showPrivacyPolicyBottomSheet(context),
-          ),
-          _buildMenuItem(
-            context,
-            Icons.help_outline,
-            'Help & Support',
-            'FAQ & customer care',
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpSupportScreen()));
-            },
-          ),
-          const SizedBox(height: 16),
-
-          // Logout Button
-          Container(
-            color: Colors.white,
-            child: ListTile(
-              title: const Text('LOGOUT', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
-              trailing: const Icon(Icons.power_settings_new, color: Colors.red),
-              onTap: () => _showLogoutConfirmationDialog(context, ref),
+            // 2. Delivery Address Section
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                    child: Row(
+                      children: const [
+                        Icon(Icons.location_on_outlined, size: 16, color: Colors.grey),
+                        SizedBox(width: 6),
+                        Text('DELIVERY ADDRESS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey, letterSpacing: 0.5)),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.orange[50],
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.home_outlined, color: Color(0xFFfc8019), size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(activeAddr?.label ?? 'Home', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87)),
+                              const SizedBox(height: 4),
+                              Text(displayAddress, style: const TextStyle(color: Colors.black54, fontSize: 13, height: 1.3)),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => SwiggyAddressModal.showSelectionSheet(context, ref),
+                          child: Row(
+                            children: const [
+                              Text('MANAGE ', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
+                              Icon(Icons.arrow_forward, size: 14, color: Color(0xFFfc8019)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
+            const SizedBox(height: 16),
 
-  Widget _buildMenuItem(
-    BuildContext context,
-    IconData icon,
-    String title,
-    String subtitle, {
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      color: Colors.white,
-      child: Column(
-        children: [
-          ListTile(
-            leading: Icon(icon, color: Colors.black54),
-            title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
-            onTap: onTap,
-          ),
-          const Divider(height: 1, indent: 50),
-        ],
+            // 3. Grouped Options Card
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+              ),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: Colors.orange[50], shape: BoxShape.circle),
+                      child: const Icon(Icons.shopping_bag_outlined, color: Color(0xFFfc8019), size: 20),
+                    ),
+                    title: const Text('Orders', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    subtitle: const Text('Past orders history', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                    onTap: () {
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => const OrderHistoryScreen()));
+                    },
+                  ),
+                  const Divider(height: 1, indent: 64),
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: Colors.blue[50], shape: BoxShape.circle),
+                      child: const Icon(Icons.verified_user_outlined, color: Colors.blue, size: 20),
+                    ),
+                    title: const Text('Terms of Service & Privacy Policy', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    subtitle: const Text('Terms of service & privacy confirmation', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                    onTap: () => _showPrivacyPolicyBottomSheet(context),
+                  ),
+                  const Divider(height: 1, indent: 64),
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: Colors.amber[50], shape: BoxShape.circle),
+                      child: const Icon(Icons.help_outline, color: Colors.amber, size: 20),
+                    ),
+                    title: const Text('Help & Support', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    subtitle: const Text('FAQ & 24/7 customer care', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                    onTap: () {
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpSupportScreen()));
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 4. Logout Card
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+              ),
+              child: ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.red[50], shape: BoxShape.circle),
+                  child: const Icon(Icons.power_settings_new, color: Colors.red, size: 20),
+                ),
+                title: const Text('Logout', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 15)),
+                trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                onTap: () => _showLogoutConfirmationDialog(context, ref),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
