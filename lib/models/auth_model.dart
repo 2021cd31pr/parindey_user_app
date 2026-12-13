@@ -39,3 +39,31 @@ class AuthResponse {
     );
   }
 }
+
+class OtpDispatchResult {
+  final String message;
+  final String channel;
+  final bool masterOtpEnabled;
+  final int cooldownSeconds;
+  final int expiresInSeconds;
+
+  OtpDispatchResult({
+    this.message = 'OTP sent successfully',
+    this.channel = 'WHATSAPP',
+    this.masterOtpEnabled = true,
+    this.cooldownSeconds = 60,
+    this.expiresInSeconds = 300,
+  });
+
+  bool get isWhatsApp => channel.toUpperCase() == 'WHATSAPP';
+
+  factory OtpDispatchResult.fromJson(Map<String, dynamic> json) {
+    return OtpDispatchResult(
+      message: json['message']?.toString() ?? 'OTP sent successfully',
+      channel: json['channel']?.toString().toUpperCase() ?? 'WHATSAPP',
+      masterOtpEnabled: json['masterOtpEnabled'] != false,
+      cooldownSeconds: (json['cooldownSeconds'] as num?)?.toInt() ?? 60,
+      expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 300,
+    );
+  }
+}

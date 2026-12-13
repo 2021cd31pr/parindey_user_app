@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -15,6 +16,7 @@ import '../models/recommendation_model.dart';
 import '../models/pricing_quote_model.dart';
 import '../models/coupon_model.dart';
 
+import 'connectivity_service.dart';
 import 'storage_service.dart';
 
 class UserApiException implements Exception {
@@ -29,10 +31,99 @@ class UserApiException implements Exception {
 
 class UserApiService {
   static const String baseUrl = 'https://parindey-production.up.railway.app';
-  static const Duration timeoutDuration = Duration(seconds: 45);
+  static const Duration timeoutDuration = Duration(seconds: 30);
+  static final http.Client _httpClient = http.Client();
 
   static final Map<String, List<CategoryModel>> _restaurantCategoriesCache = {};
   static final Map<String, Map<String, dynamic>> _restaurantDishesCache = {};
+
+  static bool isNetworkError(Object error) {
+    if (error is SocketException || error is HandshakeException) return true;
+    final msg = error.toString().toLowerCase();
+    return msg.contains('socketexception') ||
+        msg.contains('failed host lookup') ||
+        msg.contains('network is unreachable') ||
+        msg.contains('no address associated with hostname') ||
+        msg.contains('connection refused') ||
+        msg.contains('connection reset') ||
+        msg.contains('connection closed') ||
+        msg.contains('software caused connection abort');
+  }
+
+  Future<http.Response> _sendRequest(
+    Future<http.Response> Function() requestFn, {
+    Duration? timeout,
+  }) async {
+    try {
+      final response = await requestFn().timeout(timeout ?? timeoutDuration);
+      ConnectivityService.instance.reportOnline();
+      return response;
+    } on TimeoutException {
+      unawaited(ConnectivityService.instance.checkConnection());
+      rethrow;
+    } catch (e) {
+      if (isNetworkError(e)) {
+        ConnectivityService.instance.reportOffline();
+        throw UserApiException(
+          'No internet connection. Please check your Wi-Fi or mobile data.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<http.Response> _get(
+    Uri url, {
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) =>
+      _sendRequest(
+        () => _httpClient.get(url, headers: headers),
+        timeout: timeout,
+      );
+
+  Future<http.Response> _post(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+  }) =>
+      _sendRequest(
+        () => _httpClient.post(url, headers: headers, body: body),
+        timeout: timeout,
+      );
+
+  Future<http.Response> _put(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+  }) =>
+      _sendRequest(
+        () => _httpClient.put(url, headers: headers, body: body),
+        timeout: timeout,
+      );
+
+  Future<http.Response> _patch(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+  }) =>
+      _sendRequest(
+        () => _httpClient.patch(url, headers: headers, body: body),
+        timeout: timeout,
+      );
+
+  Future<http.Response> _delete(
+    Uri url, {
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) =>
+      _sendRequest(
+        () => _httpClient.delete(url, headers: headers),
+        timeout: timeout,
+      );
 
   Future<Map<String, String>> _getHeaders({bool requireAuth = false}) async {
     final headers = <String, String>{
@@ -51,6 +142,7 @@ class UserApiService {
 
   // Helper method for standard http error handling
   dynamic _handleResponse(http.Response response) {
+    ConnectivityService.instance.reportOnline();
     if (kDebugMode) {
       print('API Response [${response.statusCode}]: ${response.body}');
     }
@@ -73,15 +165,15 @@ class UserApiService {
 
   // 1. Customer OTP Authentication
 
-  /// Send OTP to Mobile
+  /// Send OTP to WhatsApp / Mobile
   /// POST /api/v1/auth/send-otp
-  Future<bool> sendOtp(String phone) async {
+  Future<OtpDispatchResult> sendOtp(String phone) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/send-otp');
       final headers = await _getHeaders();
       final body = jsonEncode({'phone': phone});
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _post(url, headers: headers, body: body);
 
       if (response.statusCode == 404) {
         String msg = 'User is a new user, please sign up first';
@@ -94,8 +186,11 @@ class UserApiService {
         throw UserApiException(msg, statusCode: 404);
       }
 
-      _handleResponse(response);
-      return true;
+      final data = _handleResponse(response);
+      if (data is Map<String, dynamic>) {
+        return OtpDispatchResult.fromJson(data);
+      }
+      return OtpDispatchResult();
     } on TimeoutException {
       throw UserApiException('Request timed out. Please check your internet connection.');
     } catch (e) {
@@ -106,15 +201,18 @@ class UserApiService {
 
   /// Send OTP for Signup
   /// POST /api/v1/auth/signup/send-otp
-  Future<bool> sendSignupOtp(String phone) async {
+  Future<OtpDispatchResult> sendSignupOtp(String phone) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/signup/send-otp');
       final headers = await _getHeaders();
       final body = jsonEncode({'phone': phone});
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
-      _handleResponse(response);
-      return true;
+      final response = await _post(url, headers: headers, body: body);
+      final data = _handleResponse(response);
+      if (data is Map<String, dynamic>) {
+        return OtpDispatchResult.fromJson(data);
+      }
+      return OtpDispatchResult();
     } on TimeoutException {
       throw UserApiException('Request timed out. Please check your internet connection.');
     } catch (e) {
@@ -141,7 +239,7 @@ class UserApiService {
         'requestedRole': requestedRole,
       });
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _post(url, headers: headers, body: body);
       final responseData = _handleResponse(response);
 
       final authResponse = AuthResponse.fromJson(responseData as Map<String, dynamic>, fallbackPhone: phone);
@@ -174,7 +272,7 @@ class UserApiService {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/check-user?phone=$phone');
       final headers = await _getHeaders();
-      final response = await http.get(url, headers: headers).timeout(const Duration(seconds: 8));
+      final response = await _get(url, headers: headers, timeout: const Duration(seconds: 8));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data is Map<String, dynamic>) {
@@ -201,7 +299,7 @@ class UserApiService {
         'requestedRole': requestedRole,
       });
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _post(url, headers: headers, body: body);
       final responseData = _handleResponse(response);
 
       final authResponse = AuthResponse.fromJson(responseData as Map<String, dynamic>, fallbackPhone: phone);
@@ -233,7 +331,7 @@ class UserApiService {
       final headers = await _getHeaders(requireAuth: true);
       final body = jsonEncode({'fullName': fullName.trim()});
 
-      final response = await http.patch(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _patch(url, headers: headers, body: body);
       final responseData = _handleResponse(response);
 
       await StorageService.setString('userName', fullName.trim());
@@ -256,7 +354,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/auth/profile');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -282,7 +380,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/cities');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -315,7 +413,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/customer/restaurants/nearby?latitude=$latitude&longitude=$longitude&radiusInKm=$radiusInKm');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -351,7 +449,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/restaurants$queryString');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -360,20 +458,19 @@ class UserApiService {
       return [];
     } catch (e) {
       if (kDebugMode) print('getRestaurants error: $e');
-      if (cityId != null && cityId.isNotEmpty) {
+      if (ConnectivityService.instance.isOnline &&
+          cityId != null &&
+          cityId.isNotEmpty) {
         try {
           final url = Uri.parse('$baseUrl/api/restaurants/city/$cityId');
-          final response = await http.get(url, headers: await _getHeaders()).timeout(timeoutDuration);
+          final response = await _get(url, headers: await _getHeaders());
           final responseData = _handleResponse(response);
           if (responseData is List) {
             return responseData.map((e) => RestaurantModel.fromJson(e as Map<String, dynamic>)).toList();
           }
         } catch (_) {}
       }
-      return [
-        RestaurantModel(id: 'd4afb18f-307c-4af2-9aa3-6085bfd8e7ea', name: 'Empire Restaurant', address: 'Vijay Nagar, Indore', rating: 4.5),
-        RestaurantModel(id: 'c25e311d-4ef4-4622-bd41-e826a61a5e6f', name: 'Royal Food Court', address: 'Palasia, Indore', rating: 4.2),
-      ];
+      return [];
     }
   }
 
@@ -388,7 +485,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/customer/dishes/search?$queryParams');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -412,35 +509,41 @@ class UserApiService {
     for (final endpoint in endpoints) {
       try {
         final url = Uri.parse(endpoint);
-        final response = await http.get(url, headers: await _getHeaders()).timeout(timeoutDuration);
+        final response = await _get(url, headers: await _getHeaders());
         final responseData = _handleResponse(response);
         if (responseData is Map<String, dynamic>) {
           return RestaurantModel.fromJson(responseData);
         }
       } catch (e) {
         if (kDebugMode) print('getRestaurantById error for $endpoint: $e');
+        if (!ConnectivityService.instance.isOnline) break;
       }
     }
     return null;
   }
 
-  /// GET /api/v1/categories (Fetch All Public Categories for Home Carousel)
-  Future<List<CategoryModel>> getAllCategories() async {
+  /// GET /api/v1/categories?cityId={cityId} (Fetch Available Public Categories for Home Carousel)
+  Future<List<CategoryModel>> getAllCategories({String? cityId}) async {
     try {
-      final url = Uri.parse('$baseUrl/api/v1/categories');
+      final query = (cityId != null && cityId.isNotEmpty) ? '?cityId=$cityId' : '';
+      final url = Uri.parse('$baseUrl/api/v1/categories$query');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
-      if (responseData is List && responseData.isNotEmpty) {
+      if (responseData is List) {
         return responseData.map((e) => CategoryModel.fromJson(e as Map<String, dynamic>)).toList();
       }
     } catch (e) {
       if (kDebugMode) print('getAllCategories error: $e');
     }
 
-    // Default Fallback Categories for Home Screen Carousel
+    if (cityId != null && cityId.isNotEmpty) {
+      return [];
+    }
+
+    // Default Fallback Categories only when no city is selected
     return [
       CategoryModel(id: 'cat-biryani', name: 'Biryani', imageUrl: 'https://images.unsplash.com/photo-1589302168068-964664d93cb0?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80'),
       CategoryModel(id: 'cat-pizza', name: 'Pizzas', imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80'),
@@ -461,7 +564,7 @@ class UserApiService {
       final url = Uri.parse(path);
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -489,7 +592,7 @@ class UserApiService {
       try {
         final url = Uri.parse(endpoint);
         final headers = await _getHeaders();
-        final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+        final response = await _get(url, headers: headers);
         final responseData = _handleResponse(response);
 
         if (responseData is List && responseData.isNotEmpty) {
@@ -499,6 +602,7 @@ class UserApiService {
         }
       } catch (e) {
         if (kDebugMode) print('getCustomerRestaurantCategories error: $e');
+        if (!ConnectivityService.instance.isOnline) break;
       }
     }
     return _restaurantCategoriesCache[restaurantId] ?? [];
@@ -531,7 +635,7 @@ class UserApiService {
         try {
           final url = Uri.parse(endpoint);
           final headers = await _getHeaders();
-          final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+          final response = await _get(url, headers: headers);
           final responseData = _handleResponse(response);
 
           int totalPages = 1;
@@ -566,6 +670,7 @@ class UserApiService {
           }
         } catch (e) {
           if (kDebugMode) print('getCustomerRestaurantDishesPaginated error for $endpoint: $e');
+          if (!ConnectivityService.instance.isOnline) break;
         }
       }
 
@@ -599,7 +704,7 @@ class UserApiService {
       try {
         final url = Uri.parse(endpoint);
         final headers = await _getHeaders();
-        final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+        final response = await _get(url, headers: headers);
         final responseData = _handleResponse(response);
 
         if (responseData is List && responseData.isNotEmpty) {
@@ -608,6 +713,7 @@ class UserApiService {
         }
       } catch (e) {
         if (kDebugMode) print('getCategories error for $endpoint: $e');
+        if (!ConnectivityService.instance.isOnline) break;
       }
     }
 
@@ -626,7 +732,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/partner/restaurants/$restaurantId/dishes');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -651,7 +757,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/partner/restaurants/$restaurantId/combos');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -678,7 +784,7 @@ class UserApiService {
         print('Posting Order to Backend DB: $body');
       }
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _post(url, headers: headers, body: body);
       final responseData = _handleResponse(response);
 
       return OrderResponse.fromJson(responseData as Map<String, dynamic>);
@@ -704,11 +810,11 @@ class UserApiService {
       '$baseUrl/api/v1/customer/orders/my-orders',
     ];
 
+    final headers = await _getHeaders(requireAuth: true);
     for (final endpoint in endpoints) {
       try {
         final url = Uri.parse(endpoint);
-        final headers = await _getHeaders(requireAuth: true);
-        final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+        final response = await _get(url, headers: headers);
         final responseData = _handleResponse(response);
 
         if (responseData is List) {
@@ -718,6 +824,7 @@ class UserApiService {
               resultList.add(o);
             }
           }
+          return resultList;
         } else if (responseData is Map<String, dynamic> && responseData['content'] is List) {
           final content = responseData['content'] as List;
           for (final item in content) {
@@ -726,9 +833,11 @@ class UserApiService {
               resultList.add(o);
             }
           }
+          return resultList;
         }
       } catch (e) {
         if (kDebugMode) print('getCustomerOrders error for $endpoint: $e');
+        if (!ConnectivityService.instance.isOnline) break;
       }
     }
 
@@ -741,7 +850,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/customer/orders/$orderId');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       return OrderResponse.fromJson(responseData as Map<String, dynamic>);
@@ -763,7 +872,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/auth/addresses');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -789,7 +898,7 @@ class UserApiService {
         final headers = await _getHeaders(requireAuth: true);
         final body = jsonEncode(address.toJsonForCreate());
 
-        final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+        final response = await _post(url, headers: headers, body: body);
         final responseData = _handleResponse(response);
 
         if (responseData is Map<String, dynamic>) {
@@ -797,6 +906,7 @@ class UserApiService {
         }
       } catch (e) {
         if (kDebugMode) print('addSavedAddress error for $endpoint: $e');
+        if (!ConnectivityService.instance.isOnline) rethrow;
       }
     }
     return address;
@@ -809,7 +919,7 @@ class UserApiService {
       final headers = await _getHeaders(requireAuth: true);
       final body = jsonEncode(address.toJson());
 
-      final response = await http.put(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _put(url, headers: headers, body: body);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -828,7 +938,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/auth/addresses/$addressId');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.delete(url, headers: headers).timeout(timeoutDuration);
+      final response = await _delete(url, headers: headers);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return;
       }
@@ -845,7 +955,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/auth/addresses/$addressId/default');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.patch(url, headers: headers).timeout(timeoutDuration);
+      final response = await _patch(url, headers: headers);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return;
       }
@@ -882,7 +992,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/customer/home/recommendations$queryString');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -918,7 +1028,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/customer/dishes/recommended?${queryParams.join('&')}');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -933,12 +1043,13 @@ class UserApiService {
 
   /// POST /api/v1/customer/dishes/{dishId}/track?eventType=VIEW or CART_ADD
   Future<void> trackDishEvent(String dishId, String eventType) async {
+    if (!ConnectivityService.instance.isOnline) return;
     try {
       final url = Uri.parse('$baseUrl/api/v1/customer/dishes/$dishId/track?eventType=$eventType');
       final headers = await _getHeaders(requireAuth: true);
 
       // Fire and forget
-      http.post(url, headers: headers).catchError((_) => http.Response('', 500));
+      _httpClient.post(url, headers: headers).catchError((_) => http.Response('', 500));
     } catch (e) {
       if (kDebugMode) print('trackDishEvent error: $e');
     }
@@ -961,7 +1072,7 @@ class UserApiService {
         'deviceType': 'ANDROID',
       });
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _post(url, headers: headers, body: body);
       if (kDebugMode) print('FCM Token Register Status: ${response.statusCode}');
     } catch (e) {
       if (kDebugMode) print('registerFcmToken error: $e');
@@ -974,7 +1085,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/notifications/fcm-token?fcmToken=$fcmToken');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.delete(url, headers: headers).timeout(timeoutDuration);
+      final response = await _delete(url, headers: headers);
       if (kDebugMode) print('FCM Token Delete Status: ${response.statusCode}');
     } catch (e) {
       if (kDebugMode) print('deleteFcmToken error: $e');
@@ -1006,7 +1117,7 @@ class UserApiService {
         'autoApplyBestCoupon': autoApplyBestCoupon,
       });
 
-      final response = await http.post(url, headers: headers, body: body).timeout(timeoutDuration);
+      final response = await _post(url, headers: headers, body: body);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -1028,7 +1139,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/v1/customer/coupons?restaurantId=$restaurantId&foodSubtotal=$foodSubtotal');
       final headers = await _getHeaders(requireAuth: true);
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -1072,14 +1183,15 @@ class UserApiService {
       final List<String> candidateUrls = [
         '$baseUrl/api/v1/customer/dishes/search/smart?${queryParams.join('&')}',
         '$baseUrl/api/v1/customer/dishes/search?${queryParams.join('&')}',
-        '$baseUrl/api/v1/customer/dishes/search?query=${Uri.encodeComponent(cleanQuery)}',
+        if (cityId == null || cityId.isEmpty)
+          '$baseUrl/api/v1/customer/dishes/search?query=${Uri.encodeComponent(cleanQuery)}',
       ];
 
       for (final endpoint in candidateUrls) {
         try {
           final url = Uri.parse(endpoint);
           final headers = await _getHeaders();
-          final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+          final response = await _get(url, headers: headers);
           final responseData = _handleResponse(response);
 
           if (responseData is List && responseData.isNotEmpty) {
@@ -1090,7 +1202,9 @@ class UserApiService {
               return list.map((e) => DishModel.fromJson(e as Map<String, dynamic>)).toList();
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          if (!ConnectivityService.instance.isOnline) break;
+        }
       }
       return [];
     } catch (e) {
@@ -1127,7 +1241,7 @@ class UserApiService {
       final url = Uri.parse('$baseUrl/api/restaurants/search?${queryParams.join('&')}');
       final headers = await _getHeaders();
 
-      final response = await http.get(url, headers: headers).timeout(timeoutDuration);
+      final response = await _get(url, headers: headers);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -1137,6 +1251,48 @@ class UserApiService {
     } catch (e) {
       if (kDebugMode) print('searchRestaurants error: $e');
       return [];
+    }
+  }
+
+  /// POST /api/v1/payments/razorpay/checkout
+  Future<Map<String, dynamic>> initiateRazorpayCheckout(String requestId, OrderRequest orderRequest) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/payments/razorpay/checkout');
+      final headers = await _getHeaders(requireAuth: true);
+      final body = jsonEncode({
+        'requestId': requestId,
+        'order': orderRequest.toJson(),
+      });
+
+      final response = await _post(url, headers: headers, body: body);
+      final responseData = _handleResponse(response);
+
+      if (responseData is Map<String, dynamic>) {
+        return responseData;
+      }
+      throw UserApiException('Invalid response from payment checkout');
+    } catch (e) {
+      if (e is UserApiException) rethrow;
+      throw UserApiException('Razorpay checkout initiation failed: $e');
+    }
+  }
+
+  /// POST /api/v1/payments/razorpay/checkout/{id}/refresh
+  Future<Map<String, dynamic>> refreshRazorpayCheckout(String checkoutId) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/payments/razorpay/checkout/$checkoutId/refresh');
+      final headers = await _getHeaders(requireAuth: true);
+
+      final response = await _post(url, headers: headers);
+      final responseData = _handleResponse(response);
+
+      if (responseData is Map<String, dynamic>) {
+        return responseData;
+      }
+      throw UserApiException('Invalid response from payment refresh');
+    } catch (e) {
+      if (e is UserApiException) rethrow;
+      throw UserApiException('Razorpay payment refresh failed: $e');
     }
   }
 }

@@ -3,12 +3,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class StorageService {
   static final Map<String, String> _memoryStorage = {};
+  static SharedPreferences? _prefsInstance;
+
+  static Future<SharedPreferences?> _getPrefs() async {
+    if (_prefsInstance != null) return _prefsInstance;
+    try {
+      _prefsInstance = await SharedPreferences.getInstance();
+      return _prefsInstance;
+    } catch (e) {
+      if (kDebugMode) {
+        print('SharedPreferences init fallback to memory storage: $e');
+      }
+      return null;
+    }
+  }
 
   static Future<void> setString(String key, String value) async {
     _memoryStorage[key] = value;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, value);
+      final prefs = await _getPrefs();
+      await prefs?.setString(key, value);
     } catch (e) {
       if (kDebugMode) {
         print('SharedPreferences fallback to memory storage ($key): $e');
@@ -17,10 +31,17 @@ class StorageService {
   }
 
   static Future<String?> getString(String key) async {
+    final memVal = _memoryStorage[key];
+    if (memVal != null && memVal.isNotEmpty) {
+      return memVal;
+    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final val = prefs.getString(key);
-      if (val != null && val.isNotEmpty) return val;
+      final prefs = await _getPrefs();
+      final val = prefs?.getString(key);
+      if (val != null && val.isNotEmpty) {
+        _memoryStorage[key] = val;
+        return val;
+      }
     } catch (e) {
       if (kDebugMode) {
         print('SharedPreferences fallback to memory storage ($key): $e');
@@ -32,8 +53,8 @@ class StorageService {
   static Future<void> remove(String key) async {
     _memoryStorage.remove(key);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(key);
+      final prefs = await _getPrefs();
+      await prefs?.remove(key);
     } catch (e) {
       if (kDebugMode) {
         print('SharedPreferences remove error: $e');

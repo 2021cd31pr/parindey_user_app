@@ -1,21 +1,21 @@
-import 'dart:convert';
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
 
-import '../models/order_model.dart';
-import '../models/restaurant_model.dart';
-import '../models/pricing_quote_model.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:uuid/uuid.dart';
+
 import '../models/coupon_model.dart';
+import '../models/order_model.dart';
+import '../models/pricing_quote_model.dart';
 import '../providers/app_providers.dart';
-import '../services/location_service.dart';
 import '../services/storage_service.dart';
 import '../services/user_api_service.dart';
+import '../widgets/shimmer_loading.dart';
 import '../widgets/swiggy_address_modal.dart';
-import '../widgets/swiggy_location_loading.dart';
 import 'home_screen.dart';
+import 'order_tracking_screen.dart';
 
 class CartScreen extends ConsumerStatefulWidget {
   const CartScreen({super.key});
@@ -28,7 +28,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
 
-  // Granular Address Controllers (Start empty — no fake hardcoded defaults)
   final TextEditingController _houseNoController = TextEditingController();
   final TextEditingController _streetAreaController = TextEditingController();
   final TextEditingController _landmarkController = TextEditingController();
@@ -36,7 +35,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   final TextEditingController _pincodeController = TextEditingController();
 
   bool _isPlacingOrder = false;
-  bool _isDetectingLocation = false;
   double? _latitude;
   double? _longitude;
 
@@ -44,22 +42,152 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   bool _isLoadingQuote = false;
   String? _selectedCouponCode;
 
+  String _paymentMethod = 'ONLINE'; // 'ONLINE' or 'COD'
+  String? _cachedRequestId;
+  String? _currentCheckoutId;
+  late Razorpay _razorpay;
+
+  Timer? _quoteDebounceTimer;
+  Timer? _successRedirectTimer;
+  int _quoteRequestSeq = 0;
+
   @override
   void initState() {
     super.initState();
     _loadSavedUserData();
+    _razorpay = Razorpay();
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
+    _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchPricingQuote();
     });
   }
 
+  @override
+  void dispose() {
+    _razorpay.clear();
+    _quoteDebounceTimer?.cancel();
+    _successRedirectTimer?.cancel();
+    _nameController.dispose();
+    _phoneController.dispose();
+    _houseNoController.dispose();
+    _streetAreaController.dispose();
+    _landmarkController.dispose();
+    _cityStateController.dispose();
+    _pincodeController.dispose();
+    super.dispose();
+  }
+
+  void _handlePaymentSuccess(PaymentSuccessResponse response) async {
+    if (_currentCheckoutId != null) {
+      await _verifyAndCompleteCheckout(_currentCheckoutId!);
+    }
+  }
+
+  void _handlePaymentError(PaymentFailureResponse response) {
+    if (mounted) setState(() => _isPlacingOrder = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Payment failed: ${response.message}'), backgroundColor: Colors.red),
+    );
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse response) {}
+
+  Future<void> _verifyAndCompleteCheckout(String checkoutId) async {
+    if (!mounted) return;
+    setState(() => _isPlacingOrder = true);
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(color: Color(0xFFfc8019)),
+              SizedBox(width: 20),
+              Text('Verifying payment...'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    try {
+      final api = ref.read(userApiServiceProvider);
+      int attempts = 0;
+      Map<String, dynamic> res = {};
+
+      while (attempts < 6) {
+        res = await api.refreshRazorpayCheckout(checkoutId);
+        final status = res['status']?.toString().toUpperCase() ?? '';
+        if (status == 'PAID' && res['orderId'] != null) {
+          break;
+        }
+        await Future.delayed(const Duration(seconds: 2));
+        attempts++;
+      }
+
+      if (Navigator.canPop(context)) Navigator.pop(context);
+
+      final status = res['status']?.toString().toUpperCase() ?? '';
+      final orderId = res['orderId']?.toString();
+
+      if (status == 'PAID' && orderId != null && orderId.isNotEmpty) {
+        final orderDetails = await api.getOrderById(orderId);
+        ref.read(activeOrderProvider.notifier).setActiveOrder(orderDetails);
+        ref.read(cartProvider.notifier).clearCart();
+        _cachedRequestId = null;
+
+        if (mounted) {
+          setState(() => _isPlacingOrder = false);
+          _showSwiggyOrderSuccessAnimation(orderDetails);
+        }
+      } else {
+        if (mounted) {
+          setState(() => _isPlacingOrder = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Payment verification pending. Check My Orders.'), backgroundColor: Colors.orange),
+          );
+        }
+      }
+    } catch (e) {
+      if (Navigator.canPop(context)) Navigator.pop(context);
+      if (mounted) {
+        setState(() => _isPlacingOrder = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Payment verification error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _schedulePricingQuote() {
+    _quoteDebounceTimer?.cancel();
+    if (mounted && !_isLoadingQuote) {
+      setState(() => _isLoadingQuote = true);
+    }
+    _quoteDebounceTimer = Timer(const Duration(milliseconds: 220), () {
+      _fetchPricingQuote();
+    });
+  }
+
   Future<void> _fetchPricingQuote() async {
+    _quoteDebounceTimer?.cancel();
     final cartState = ref.read(cartProvider);
     if (cartState.restaurantId == null || cartState.items.isEmpty) {
-      if (mounted) setState(() => _pricingQuote = null);
+      if (mounted) {
+        setState(() {
+          _pricingQuote = null;
+          _isLoadingQuote = false;
+        });
+      }
       return;
     }
 
+    final int reqSeq = ++_quoteRequestSeq;
     if (mounted) setState(() => _isLoadingQuote = true);
 
     try {
@@ -80,63 +208,57 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         autoApplyBestCoupon: true,
       );
 
-      if (mounted) {
-        setState(() {
-          _pricingQuote = quote;
-          if (quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty) {
-            _selectedCouponCode = quote.appliedCouponCode;
-          }
-          _isLoadingQuote = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingQuote = false);
-    }
-  }
+      if (!mounted || reqSeq != _quoteRequestSeq) return;
 
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _phoneController.dispose();
-    _houseNoController.dispose();
-    _streetAreaController.dispose();
-    _landmarkController.dispose();
-    _cityStateController.dispose();
-    _pincodeController.dispose();
-    super.dispose();
+      setState(() {
+        _pricingQuote = quote;
+        if (quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty) {
+          _selectedCouponCode = quote.appliedCouponCode;
+        }
+        _isLoadingQuote = false;
+      });
+    } catch (_) {
+      if (mounted && reqSeq == _quoteRequestSeq) {
+        setState(() => _isLoadingQuote = false);
+      }
+    }
   }
 
   Future<void> _loadSavedUserData() async {
-    // 1. Load user auth profile info
     final authState = ref.read(authProvider);
-    if (authState.name != null && authState.name!.isNotEmpty) {
-      _nameController.text = authState.name!;
-    } else {
-      _nameController.text = 'User';
-    }
+    _nameController.text = (authState.name != null && authState.name!.isNotEmpty)
+        ? authState.name!
+        : 'User';
+    _phoneController.text = (authState.phone != null && authState.phone!.isNotEmpty)
+        ? authState.phone!
+        : '';
 
-    if (authState.phone != null && authState.phone!.isNotEmpty) {
-      _phoneController.text = authState.phone!;
-    } else {
-      _phoneController.text = '';
-    }
+    final results = await Future.wait<String?>([
+      StorageService.getString('userHouseNo'),
+      StorageService.getString('userStreetArea'),
+      StorageService.getString('userLandmark'),
+      StorageService.getString('userCityState'),
+      StorageService.getString('userPincode'),
+      StorageService.getString('userLat'),
+      StorageService.getString('userLng'),
+    ]);
 
-    // 2. Read saved address and coordinates from StorageService
-    final hNo = await StorageService.getString('userHouseNo');
-    final stArea = await StorageService.getString('userStreetArea');
-    final lm = await StorageService.getString('userLandmark');
-    final cState = await StorageService.getString('userCityState');
-    final pin = await StorageService.getString('userPincode');
-    final savedLat = await StorageService.getString('userLat');
-    final savedLng = await StorageService.getString('userLng');
+    final hNo = results[0];
+    final stArea = results[1];
+    final lm = results[2];
+    final cState = results[3];
+    final pin = results[4];
+    final savedLat = results[5];
+    final savedLng = results[6];
 
     if (savedLat != null && savedLng != null) {
       _latitude = double.tryParse(savedLat);
       _longitude = double.tryParse(savedLng);
     }
 
-    // Clean out old fake dummy address if it was saved previously
-    final isDummyAddress = stArea == 'LIG Square, Ambedkar Nagar' || stArea == 'Vijay Nagar' || stArea == 'Unnamed Road';
+    final isDummyAddress = stArea == 'LIG Square, Ambedkar Nagar' ||
+        stArea == 'Vijay Nagar' ||
+        stArea == 'Unnamed Road';
 
     if (!isDummyAddress && stArea != null && stArea.isNotEmpty) {
       if (hNo != null) _houseNoController.text = hNo;
@@ -148,192 +270,14 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     }
   }
 
-  /// Ensures GPS permissions and services are active on the device
-  Future<Position?> _ensureGpsPosition({bool silent = false}) async {
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        if (!silent && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('Location services are disabled. Please turn on GPS.'),
-              action: SnackBarAction(
-                label: 'SETTINGS',
-                onPressed: () => Geolocator.openLocationSettings(),
-              ),
-            ),
-          );
-        }
-        return null;
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          if (!silent && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Location permission was denied.')),
-            );
-          }
-          return null;
-        }
-      }
-
-      if (permission == LocationPermission.deniedForever) {
-        if (!silent && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('Location permissions are permanently denied.'),
-              action: SnackBarAction(
-                label: 'APP SETTINGS',
-                onPressed: () => Geolocator.openAppSettings(),
-              ),
-            ),
-          );
-        }
-        return null;
-      }
-
-      // Fetch precise GPS position with timeout
-      return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 10),
-      );
-    } catch (e) {
-      // Fallback to last known position if active GPS timed out
-      try {
-        return await Geolocator.getLastKnownPosition();
-      } catch (_) {
-        return null;
-      }
-    }
-  }
-
-  // ignore: unused_element
-  Future<void> _autoDetectGpsLocation({bool silent = false}) async {
-    if (_isDetectingLocation) return;
-    setState(() => _isDetectingLocation = true);
-
-    if (!silent && mounted) {
-      SwiggyLocationPulseDialog.show(context, title: 'Locating your delivery address...');
-    }
-
-    try {
-      Position? position;
-
-      // 1. Try custom LocationService first
-      try {
-        position = await LocationService.getCurrentLocation(
-          onError: (msg) {
-            if (!silent && mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-            }
-          },
-        );
-      } catch (_) {}
-
-      // 2. Direct Geolocator fallback if LocationService didn't return
-      position ??= await _ensureGpsPosition(silent: silent);
-
-      if (position == null) {
-        if (!silent && mounted) {
-          Navigator.pop(context); // Dismiss dialog if open
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not obtain GPS location. Please check device GPS.')),
-          );
-        }
-        return;
-      }
-
-      _latitude = position.latitude;
-      _longitude = position.longitude;
-
-      String houseNo = '';
-      String streetArea = '';
-      String landmark = '';
-      String cityState = '';
-      String pincode = '';
-
-      // 3. Attempt reverse geocoding via LocationService
-      try {
-        final addressDetails = await LocationService.reverseGeocode(position.latitude, position.longitude);
-        if (addressDetails.houseNo.isNotEmpty) houseNo = addressDetails.houseNo;
-        if (addressDetails.streetArea.isNotEmpty) streetArea = addressDetails.streetArea;
-        if (addressDetails.landmark.isNotEmpty) landmark = addressDetails.landmark;
-        if (addressDetails.cityState.isNotEmpty) cityState = addressDetails.cityState;
-        if (addressDetails.pincode.isNotEmpty) pincode = addressDetails.pincode;
-      } catch (_) {}
-
-      // 4. Resilient Fallback: If streetArea or cityState is still blank, query reverse geocode API
-      if (streetArea.isEmpty || cityState.isEmpty) {
-        try {
-          final url = Uri.parse(
-            'https://nominatim.openstreetmap.org/reverse?format=json&lat=${position.latitude}&lon=${position.longitude}&zoom=18&addressdetails=1',
-          );
-          final res = await http.get(url, headers: {'User-Agent': 'ParindeyFoodApp/1.0'}).timeout(const Duration(seconds: 5));
-          if (res.statusCode == 200) {
-            final data = jsonDecode(res.body);
-            final addr = data['address'] as Map<String, dynamic>?;
-            if (addr != null) {
-              houseNo = addr['house_number'] ?? addr['building'] ?? houseNo;
-              streetArea = [
-                addr['road'] ?? addr['suburb'] ?? addr['neighbourhood'] ?? addr['residential'],
-                addr['city_district'] ?? addr['subdistrict'],
-              ].where((e) => e != null && e.toString().trim().isNotEmpty).join(', ');
-
-              final city = addr['city'] ?? addr['town'] ?? addr['village'] ?? addr['county'] ?? 'Indore';
-              final state = addr['state'] ?? 'Madhya Pradesh';
-              cityState = '$city, $state';
-              pincode = addr['postcode'] ?? pincode;
-            }
-          }
-        } catch (_) {}
-      }
-
-      // 5. Update UI controllers
-      if (mounted) {
-        setState(() {
-          if (houseNo.isNotEmpty) _houseNoController.text = houseNo;
-          if (streetArea.isNotEmpty) _streetAreaController.text = streetArea;
-          if (landmark.isNotEmpty) _landmarkController.text = landmark;
-          if (cityState.isNotEmpty) _cityStateController.text = cityState;
-          if (pincode.isNotEmpty) _pincodeController.text = pincode;
-        });
-
-        final fullAddr = _getFormattedFullAddress();
-
-        // 6. Persist to storage
-        await StorageService.setString('userHouseNo', _houseNoController.text.trim());
-        await StorageService.setString('userStreetArea', _streetAreaController.text.trim());
-        await StorageService.setString('userLandmark', _landmarkController.text.trim());
-        await StorageService.setString('userCityState', _cityStateController.text.trim());
-        await StorageService.setString('userPincode', _pincodeController.text.trim());
-        await StorageService.setString('userAddress', fullAddr);
-        await StorageService.setString('userLat', position.latitude.toString());
-        await StorageService.setString('userLng', position.longitude.toString());
-      }
-    } catch (e) {
-      if (!silent && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to detect location: $e'), backgroundColor: Colors.red),
-        );
-      }
-    } finally {
-      if (!silent && mounted) {
-        Navigator.pop(context); // Dismiss pulse dialog when finished
-      }
-      if (mounted) {
-        setState(() => _isDetectingLocation = false);
-      }
-    }
-  }
-
   Widget _buildUpsellProgressBanner(PricingQuoteResponse quote) {
     final String? couponMsg = quote.couponUpsellMessage;
     final String? freeDelMsg = quote.freeDeliveryMessage;
 
-    if (couponMsg == null && freeDelMsg == null && quote.amountNeededForNextCoupon <= 0 && quote.amountNeededForFreeDelivery <= 0) {
+    if (couponMsg == null &&
+        freeDelMsg == null &&
+        quote.amountNeededForNextCoupon <= 0 &&
+        quote.amountNeededForFreeDelivery <= 0) {
       return const SizedBox.shrink();
     }
 
@@ -369,11 +313,16 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress,
-                backgroundColor: Colors.orange[100],
-                color: const Color(0xFFfc8019),
-                minHeight: 6,
+              child: TweenAnimationBuilder<double>(
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                tween: Tween<double>(begin: 0, end: progress),
+                builder: (context, value, _) => LinearProgressIndicator(
+                  value: value,
+                  backgroundColor: Colors.orange[100],
+                  color: const Color(0xFFfc8019),
+                  minHeight: 6,
+                ),
               ),
             ),
             const SizedBox(height: 6),
@@ -418,15 +367,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Location Unserviceable 🛑',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.red),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  message,
-                  style: const TextStyle(color: Colors.black87, fontSize: 12, height: 1.3),
-                ),
+                const Text('Out of Delivery Range', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 14)),
+                const SizedBox(height: 2),
+                Text(message, style: const TextStyle(color: Colors.black87, fontSize: 12)),
               ],
             ),
           ),
@@ -435,174 +378,207 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
   }
 
-  void _showCouponsBottomSheet(PricingQuoteResponse quote) async {
+  void _showCouponsBottomSheet(PricingQuoteResponse quote) {
     final cartState = ref.read(cartProvider);
     if (cartState.restaurantId == null) return;
 
-    final api = ref.read(userApiServiceProvider);
-    final coupons = await api.getAvailableCoupons(
-      restaurantId: cartState.restaurantId!,
-      foodSubtotal: cartState.itemTotal,
-    );
-
-    final displayCoupons = coupons.isNotEmpty ? coupons : quote.availableCoupons;
-
-    if (!mounted) return;
+    List<CouponModel> displayCoupons = List<CouponModel>.from(quote.availableCoupons);
+    bool isLoading = displayCoupons.isEmpty;
+    bool fetchTriggered = false;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Apply Coupon & Offers 🏷️', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
-                  ],
-                ),
-                if (quote.commissionGapPercent > 0) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.green[50],
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '🎉 Extra ${quote.commissionGapPercent.toStringAsFixed(0)}% savings vs other food delivery apps!',
-                      style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                const Divider(),
-                const SizedBox(height: 8),
-
-                if (displayCoupons.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24.0),
-                    child: Center(child: Text('No coupons available right now')),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            if (!fetchTriggered) {
+              fetchTriggered = true;
+              final api = ref.read(userApiServiceProvider);
+              api
+                  .getAvailableCoupons(
+                    restaurantId: cartState.restaurantId!,
+                    foodSubtotal: cartState.itemTotal,
                   )
-                else
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: displayCoupons.length,
-                      itemBuilder: (context, index) {
-                        final coupon = displayCoupons[index];
-                        final isApplied = quote.appliedCouponCode == coupon.code;
+                  .then((freshCoupons) {
+                if (!sheetContext.mounted) return;
+                setSheetState(() {
+                  if (freshCoupons.isNotEmpty) {
+                    displayCoupons = freshCoupons;
+                  }
+                  isLoading = false;
+                });
+              }).catchError((_) {
+                if (!sheetContext.mounted) return;
+                setSheetState(() => isLoading = false);
+              });
+            }
 
-                        return Container(
+            return Container(
+              padding: const EdgeInsets.all(20),
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(sheetContext).size.height * 0.72),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Apply Coupon & Offers 🏷️', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(sheetContext)),
+                    ],
+                  ),
+                  if (isLoading && displayCoupons.isNotEmpty) ...[
+                    const LinearProgressIndicator(minHeight: 2, color: Color(0xFFfc8019)),
+                    const SizedBox(height: 8),
+                  ] else
+                    const SizedBox(height: 8),
+
+                  if (isLoading && displayCoupons.isEmpty)
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: 3,
+                        itemBuilder: (_, __) => Container(
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: coupon.unlocked ? Colors.white : Colors.grey[50],
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: isApplied
-                                  ? const Color(0xFF60b246)
-                                  : (coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey[300]!),
-                              width: isApplied ? 2.0 : 1.0,
-                            ),
+                            border: Border.all(color: Colors.grey[200]!),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: const Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: coupon.unlocked ? Colors.orange[50] : Colors.grey[200],
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(
-                                  coupon.unlocked ? Icons.local_offer : Icons.lock_outline,
-                                  color: coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey,
-                                  size: 22,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
+                              ShimmerWidget.rectangular(width: 40, height: 40),
+                              SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          coupon.code,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 15,
-                                            color: coupon.unlocked ? Colors.black : Colors.grey[700],
-                                          ),
-                                        ),
-                                        if (isApplied) ...[
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                            decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(4)),
-                                            child: const Text('APPLIED', style: TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 10)),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      coupon.description.isNotEmpty ? coupon.description : 'Get ₹${coupon.discountAmount.toStringAsFixed(0)} OFF on min order ₹${coupon.minOrderAmount.toStringAsFixed(0)}',
-                                      style: const TextStyle(color: Colors.black54, fontSize: 12),
-                                    ),
-                                    if (!coupon.unlocked && coupon.amountToAdd > 0)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: Text(
-                                          'Add ₹${coupon.amountToAdd.toStringAsFixed(0)} more items to unlock',
-                                          style: const TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.bold, fontSize: 11),
-                                        ),
-                                      ),
+                                    ShimmerWidget.rectangular(width: 110, height: 14),
+                                    SizedBox(height: 8),
+                                    ShimmerWidget.rectangular(width: double.infinity, height: 12),
                                   ],
                                 ),
                               ),
-                              if (coupon.unlocked)
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: isApplied ? Colors.red[50] : const Color(0xFFfc8019),
-                                    foregroundColor: isApplied ? Colors.red : Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    if (isApplied) {
-                                      setState(() => _selectedCouponCode = null);
-                                    } else {
-                                      setState(() => _selectedCouponCode = coupon.code);
-                                    }
-                                    _fetchPricingQuote();
-                                  },
-                                  child: Text(isApplied ? 'REMOVE' : 'APPLY', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                                ),
                             ],
                           ),
-                        );
-                      },
+                        ),
+                      ),
+                    )
+                  else if (displayCoupons.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(24.0),
+                      child: Center(child: Text('No coupons available right now')),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: displayCoupons.length,
+                        itemBuilder: (_, index) {
+                          final coupon = displayCoupons[index];
+                          final isApplied = quote.appliedCouponCode == coupon.code;
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: coupon.unlocked ? Colors.white : Colors.grey[50],
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isApplied
+                                    ? const Color(0xFF60b246)
+                                    : (coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey[300]!),
+                                width: isApplied ? 2.0 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: coupon.unlocked ? Colors.orange[50] : Colors.grey[200],
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    coupon.unlocked ? Icons.local_offer : Icons.lock_outline,
+                                    color: coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey,
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            coupon.code,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 15,
+                                              color: coupon.unlocked ? Colors.black : Colors.grey[700],
+                                            ),
+                                          ),
+                                          if (isApplied) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(4)),
+                                              child: const Text('APPLIED', style: TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 10)),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        coupon.description.isNotEmpty
+                                            ? coupon.description
+                                            : 'Get ₹${coupon.discountAmount.toStringAsFixed(0)} OFF on min order ₹${coupon.minOrderAmount.toStringAsFixed(0)}',
+                                        style: const TextStyle(color: Colors.black54, fontSize: 12),
+                                      ),
+                                      if (!coupon.unlocked && coupon.amountToAdd > 0)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 4),
+                                          child: Text(
+                                            'Add ₹${coupon.amountToAdd.toStringAsFixed(0)} more items to unlock',
+                                            style: const TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.bold, fontSize: 11),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                if (coupon.unlocked)
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: isApplied ? Colors.red[50] : const Color(0xFFfc8019),
+                                      foregroundColor: isApplied ? Colors.red : Colors.white,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      setState(() {
+                                        _selectedCouponCode = isApplied ? null : coupon.code;
+                                      });
+                                      _fetchPricingQuote();
+                                    },
+                                    child: Text(isApplied ? 'REMOVE' : 'APPLY', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-              ],
-            ),
-          ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -630,7 +606,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     if (p.isNotEmpty) parts.add('- $p');
 
     if (parts.isNotEmpty) return parts.join(', ');
-    return _isDetectingLocation ? 'Detecting current GPS location...' : 'Tap CHANGE to set delivery address';
+    return 'Tap CHANGE to set delivery address';
   }
 
   void _showAddressEditBottomSheet() async {
@@ -642,28 +618,24 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       if (selected.latitude != null) _latitude = selected.latitude;
       if (selected.longitude != null) _longitude = selected.longitude;
       if (mounted) setState(() {});
+      _fetchPricingQuote();
     }
   }
 
-  double _calculateDistanceInKm(RestaurantModel? rest) {
-    if (_latitude == null || _longitude == null || rest == null) {
-      return 2.5; // default fallback distance
-    }
-    final shopLat = rest.latitude ?? 22.7196;
-    final shopLng = rest.longitude ?? 75.8577;
-
-    final meters = Geolocator.distanceBetween(_latitude!, _longitude!, shopLat, shopLng);
-    final km = meters / 1000.0;
-    return km < 0.5 ? 0.5 : km;
-  }
-
-  double _calculateDeliveryFee(double distanceKm) {
-    if (distanceKm <= 3.0) {
-      return 40.0;
-    } else {
-      double extraKm = distanceKm - 3.0;
-      return 40.0 + (extraKm * 5.0);
-    }
+  void _navigateToTracking(OrderResponse order) {
+    _successRedirectTimer?.cancel();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (route) => false,
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderTrackingScreen(orderId: order.id, order: order),
+      ),
+    );
   }
 
   void _showSwiggyOrderSuccessAnimation(OrderResponse order) {
@@ -671,63 +643,95 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         ? order.prepTimeMinutes
         : (order.remainingPrepSeconds > 0 ? (order.remainingPrepSeconds / 60).ceil() : 30);
 
+    bool navigated = false;
+    void goTracking() {
+      if (navigated || !mounted) return;
+      navigated = true;
+      _navigateToTracking(order);
+    }
+
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) {
+      builder: (dialogContext) {
         return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+          filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
           child: Dialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             backgroundColor: Colors.transparent,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: const [
-                  BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 10))
+                  BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 10)),
                 ],
               ),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TweenAnimationBuilder<double>(
+                    duration: const Duration(milliseconds: 550),
+                    curve: Curves.elasticOut,
+                    tween: Tween<double>(begin: 0.35, end: 1.0),
+                    builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF60b246).withValues(alpha: 0.15),
+                        color: const Color(0xFF60b246).withValues(alpha: 0.14),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.check_circle, size: 64, color: Color(0xFF60b246)),
+                      child: const Icon(Icons.check_circle_rounded, size: 68, color: Color(0xFF60b246)),
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'ORDER PLACED!',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'ORDER PLACED!',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Order #${order.id.length > 8 ? order.id.substring(0, 8).toUpperCase() : order.id.toUpperCase()}',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFfc8019), fontSize: 15),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Sent to restaurant partner.\nEstimated delivery in ~$estimatedMins mins.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF60b246),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: goTracking,
+                      icon: const Icon(Icons.navigation_rounded, color: Colors.white, size: 18),
+                      label: const Text(
+                        'TRACK ORDER LIVE',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Order #${order.id.length > 8 ? order.id.substring(0, 8) : order.id}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFfc8019), fontSize: 15),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Sent to restaurant partner live.\nEstimated delivery in ~$estimatedMins mins.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.grey, fontSize: 13),
-                    ),
-                    const SizedBox(height: 16),
-                    const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(color: Color(0xFF60b246), strokeWidth: 2.5),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text('Redirecting to Home...', style: TextStyle(color: Colors.grey, fontSize: 11)),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(color: Color(0xFFfc8019), strokeWidth: 2),
+                      ),
+                      SizedBox(width: 8),
+                      Text('Opening live tracker...', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -735,15 +739,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       },
     );
 
-    Future.delayed(const Duration(milliseconds: 2200), () {
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-              (route) => false,
-        );
-      }
-    });
+    _successRedirectTimer = Timer(const Duration(milliseconds: 1600), goTracking);
   }
 
   Future<void> _placeOrder(double computedTotal) async {
@@ -762,11 +758,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
     final authState = ref.read(authProvider);
-    final name = activeAddress?.receiverName ?? (_nameController.text.trim().isNotEmpty ? _nameController.text.trim() : (authState.name ?? 'Customer'));
-    final phone = activeAddress?.receiverPhone ?? (_phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : (authState.phone ?? ''));
+    final name = activeAddress?.receiverName ??
+        (_nameController.text.trim().isNotEmpty ? _nameController.text.trim() : (authState.name ?? 'Customer'));
+    final phone = activeAddress?.receiverPhone ??
+        (_phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : (authState.phone ?? ''));
     final fullAddress = activeAddress?.fullAddress ?? _getFormattedFullAddress();
 
-    if (fullAddress.trim().isEmpty) {
+    if (fullAddress.trim().isEmpty || fullAddress.startsWith('Tap CHANGE')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select or add a delivery address')),
       );
@@ -796,9 +794,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         customerName: name,
         customerPhone: phone,
         deliveryAddress: fullAddress,
+        addressId: activeAddress?.id,
         latitude: finalLat,
         longitude: finalLng,
-        paymentMethod: 'ONLINE',
+        paymentMethod: _paymentMethod,
         totalAmount: quote?.grandTotal ?? computedTotal,
         items: cartState.items.values.toList(),
         couponCode: _selectedCouponCode ?? quote?.appliedCouponCode,
@@ -807,34 +806,159 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       );
 
       final api = ref.read(userApiServiceProvider);
-      final createdOrder = await api.placeOrder(orderRequest);
 
-      // Save granular address to StorageService
-      await StorageService.setString('userHouseNo', _houseNoController.text.trim());
-      await StorageService.setString('userStreetArea', _streetAreaController.text.trim());
-      await StorageService.setString('userLandmark', _landmarkController.text.trim());
-      await StorageService.setString('userCityState', _cityStateController.text.trim());
-      await StorageService.setString('userPincode', _pincodeController.text.trim());
-      await StorageService.setString('userAddress', fullAddress);
+      if (_paymentMethod == 'COD') {
+        final createdOrder = await api.placeOrder(orderRequest);
 
-      // Set Active Order and Clear Cart
-      ref.read(activeOrderProvider.notifier).setActiveOrder(createdOrder);
-      ref.read(cartProvider.notifier).clearCart();
+        await Future.wait([
+          StorageService.setString('userHouseNo', _houseNoController.text.trim()),
+          StorageService.setString('userStreetArea', _streetAreaController.text.trim()),
+          StorageService.setString('userLandmark', _landmarkController.text.trim()),
+          StorageService.setString('userCityState', _cityStateController.text.trim()),
+          StorageService.setString('userPincode', _pincodeController.text.trim()),
+          StorageService.setString('userAddress', fullAddress),
+        ]);
 
-      setState(() => _isPlacingOrder = false);
+        ref.read(activeOrderProvider.notifier).setActiveOrder(createdOrder);
+        ref.read(cartProvider.notifier).clearCart();
 
-      if (mounted) {
+        if (!mounted) return;
+        setState(() => _isPlacingOrder = false);
         _showSwiggyOrderSuccessAnimation(createdOrder);
+      } else {
+        // ONLINE via Razorpay Standard Checkout
+        _cachedRequestId ??= const Uuid().v4();
+        final checkoutRes = await api.initiateRazorpayCheckout(_cachedRequestId!, orderRequest);
+
+        final checkoutId = checkoutRes['id']?.toString() ?? '';
+        final keyId = checkoutRes['keyId']?.toString() ?? '';
+        final razorpayOrderId = checkoutRes['razorpayOrderId']?.toString() ?? '';
+        final amountPaise = (checkoutRes['amountPaise'] as num?)?.toInt() ?? ((quote?.grandTotal ?? computedTotal) * 100).toInt();
+        final currency = checkoutRes['currency']?.toString() ?? 'INR';
+        final initialStatus = checkoutRes['status']?.toString() ?? 'PENDING';
+
+        if (initialStatus == 'PAID' && checkoutRes['orderId'] != null) {
+          await _verifyAndCompleteCheckout(checkoutId);
+          return;
+        }
+
+        final options = {
+          'key': keyId,
+          'amount': amountPaise,
+          'name': 'Parindey Foods',
+          'description': 'Food Order Payment',
+          'order_id': razorpayOrderId,
+          'currency': currency,
+          'prefill': {'contact': phone, 'email': authState.email ?? ''},
+          'theme': {'color': '#fc8019'},
+        };
+
+        _currentCheckoutId = checkoutId;
+        _razorpay.open(options);
+        if (mounted) setState(() => _isPlacingOrder = false);
       }
     } catch (e) {
-      setState(() => _isPlacingOrder = false);
       if (mounted) {
-        String msg = e is UserApiException ? e.message : e.toString();
+        setState(() => _isPlacingOrder = false);
+        final msg = e is UserApiException ? e.message : e.toString();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Order failed: $msg'), backgroundColor: Colors.red),
         );
       }
     }
+  }
+
+  Widget _buildBillShimmerCard() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              ShimmerWidget.rectangular(width: 110, height: 18),
+              ShimmerWidget.rectangular(width: 120, height: 14),
+            ],
+          ),
+          SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              ShimmerWidget.rectangular(width: 160, height: 14),
+              ShimmerWidget.rectangular(width: 55, height: 14),
+            ],
+          ),
+          SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              ShimmerWidget.rectangular(width: 130, height: 14),
+              ShimmerWidget.rectangular(width: 45, height: 14),
+            ],
+          ),
+          SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              ShimmerWidget.rectangular(width: 110, height: 14),
+              ShimmerWidget.rectangular(width: 50, height: 14),
+            ],
+          ),
+          SizedBox(height: 16),
+          Divider(),
+          SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              ShimmerWidget.rectangular(width: 80, height: 20),
+              ShimmerWidget.rectangular(width: 75, height: 20),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDishThumbnail(String? imageUrl) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: 46,
+        height: 46,
+        color: const Color(0xFFF5F6F8),
+        child: imageUrl != null && imageUrl.isNotEmpty
+            ? Image.network(
+                imageUrl,
+                width: 46,
+                height: 46,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Icon(Icons.fastfood_rounded, color: Colors.grey[400], size: 22),
+              )
+            : Icon(Icons.fastfood_rounded, color: Colors.grey[400], size: 22),
+      ),
+    );
+  }
+
+  Widget _buildVegSquare(bool isVeg) {
+    final Color c = isVeg ? const Color(0xFF2E7D32) : const Color(0xFFC62828);
+    return Container(
+      width: 13,
+      height: 13,
+      decoration: BoxDecoration(
+        border: Border.all(color: c, width: 1.3),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Center(
+        child: Container(
+          width: 6.5,
+          height: 6.5,
+          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+        ),
+      ),
+    );
   }
 
   @override
@@ -844,7 +968,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final selectedAddress = ref.watch(selectedAddressProvider);
     final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-    final quote = _pricingQuote ?? PricingQuoteResponse(foodSubtotal: cartState.itemTotal, grandTotal: cartState.itemTotal + 35.0 + 8.0 + (cartState.itemTotal * 0.05));
+    final quote = _pricingQuote ??
+        PricingQuoteResponse(
+          foodSubtotal: cartState.itemTotal,
+          baseDeliveryFee: 35.0,
+          deliveryFee: 35.0,
+          grandTotal: cartState.itemTotal + 35.0 + 8.0 + (cartState.itemTotal * 0.05),
+        );
     final bool isUnserviceable = quote.serviceable == false;
 
     if (cartState.items.isEmpty) {
@@ -876,77 +1006,163 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: Colors.grey[100],
-      appBar: AppBar(
-        title: Text(
-          cartState.restaurantName ?? 'Checkout',
-          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Restaurant Name Banner
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 28),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Ordering from', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                        Text(
-                          cartState.restaurantName ?? 'Restaurant',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.black),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: Colors.grey[100],
+          appBar: AppBar(
+            title: Text(
+              cartState.restaurantName ?? 'Checkout',
+              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
             ),
+            backgroundColor: Colors.white,
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.black),
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 112),
+            child: Column(
+              children: [
+                // Restaurant Name Banner
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 28),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Ordering from', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                            Text(
+                              cartState.restaurantName ?? 'Restaurant',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.black),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
-            // Upsell Progress Banner (Coupon / Free Delivery)
-            if (_pricingQuote != null) _buildUpsellProgressBanner(_pricingQuote!),
+                // Upsell Progress Banner (or shimmer while first quote loads)
+                if (_isLoadingQuote && _pricingQuote == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: ShimmerWidget.rectangular(height: 64),
+                  )
+                else if (_pricingQuote != null)
+                  _buildUpsellProgressBanner(_pricingQuote!),
 
-            // Serviceability Warning Banner
-            if (_pricingQuote != null && !quote.serviceable) _buildServiceabilityWarning(_pricingQuote!),
+                if (_pricingQuote != null && !quote.serviceable) _buildServiceabilityWarning(_pricingQuote!),
 
-            // Delivery Address Summary Card
-            Builder(
-              builder: (context) {
-                final String displayLabel = activeAddress != null ? activeAddress.label.toUpperCase() : 'HOME';
-                final String displayFullAddr = activeAddress != null ? activeAddress.fullAddress : _getFormattedFullAddress();
-                final String displayContact = activeAddress != null
-                    ? '${activeAddress.receiverName} • +91 ${activeAddress.receiverPhone}'
-                    : '${_nameController.text.isEmpty ? 'User' : _nameController.text} • +91 ${_phoneController.text.isEmpty ? '...' : _phoneController.text}';
+                // Delivery Address Summary Card
+                Builder(
+                  builder: (context) {
+                    final String displayLabel = activeAddress != null ? activeAddress.label.toUpperCase() : 'HOME';
+                    final String displayFullAddr = activeAddress != null ? activeAddress.fullAddress : _getFormattedFullAddress();
+                    final String displayContact = activeAddress != null
+                        ? '${activeAddress.receiverName} • +91 ${activeAddress.receiverPhone}'
+                        : '${_nameController.text.isEmpty ? 'User' : _nameController.text} • +91 ${_phoneController.text.isEmpty ? '...' : _phoneController.text}';
 
-                IconData labelIcon = Icons.home_filled;
-                Color badgeBg = const Color(0xFFFFF3E0);
-                Color iconColor = const Color(0xFFfc8019);
+                    IconData labelIcon = Icons.home_filled;
+                    Color badgeBg = const Color(0xFFFFF3E0);
+                    Color iconColor = const Color(0xFFfc8019);
 
-                if (activeAddress != null) {
-                  if (activeAddress.label.toUpperCase() == 'WORK') {
-                    labelIcon = Icons.work_rounded;
-                    badgeBg = Colors.blue[50]!;
-                    iconColor = Colors.blue;
-                  } else if (activeAddress.label.toUpperCase() == 'OTHER') {
-                    labelIcon = Icons.location_on_rounded;
-                    badgeBg = Colors.purple[50]!;
-                    iconColor = Colors.purple;
-                  }
-                }
+                    if (activeAddress != null) {
+                      if (activeAddress.label.toUpperCase() == 'WORK') {
+                        labelIcon = Icons.work_rounded;
+                        badgeBg = Colors.blue[50]!;
+                        iconColor = Colors.blue;
+                      } else if (activeAddress.label.toUpperCase() == 'OTHER') {
+                        labelIcon = Icons.location_on_rounded;
+                        badgeBg = Colors.purple[50]!;
+                        iconColor = Colors.purple;
+                      }
+                    }
 
-                return Container(
+                    return Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(16),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: badgeBg,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(labelIcon, color: iconColor, size: 22),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Text('Deliver to ', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                                        Text(
+                                          displayLabel,
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      displayFullAddr,
+                                      style: const TextStyle(color: Colors.black54, fontSize: 13, height: 1.3),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  await SwiggyAddressModal.showSelectionSheet(context, ref);
+                                  _fetchPricingQuote();
+                                },
+                                child: const Text('CHANGE', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          const Divider(height: 1),
+                          const SizedBox(height: 12),
+                          InkWell(
+                            onTap: () async {
+                              await SwiggyAddressModal.showSelectionSheet(context, ref);
+                              _fetchPricingQuote();
+                            },
+                            child: Row(
+                              children: [
+                                const Icon(Icons.person_outline, size: 16, color: Colors.grey),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    displayContact,
+                                    style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.w500),
+                                  ),
+                                ),
+                                const Icon(Icons.edit_outlined, size: 16, color: Color(0xFFfc8019)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+
+                // Order Items List
+                Container(
                   color: Colors.white,
                   padding: const EdgeInsets.all(16),
                   margin: const EdgeInsets.only(bottom: 12),
@@ -954,371 +1170,473 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: badgeBg,
-                              borderRadius: BorderRadius.circular(10),
+                          Text(
+                            'Your Items (${cartState.items.values.fold<int>(0, (s, i) => s + i.quantity)})',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              ref.read(cartProvider.notifier).clearCart();
+                              _fetchPricingQuote();
+                            },
+                            child: const Text('Clear Cart', style: TextStyle(color: Colors.red)),
+                          )
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ...cartState.items.values.map((item) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Row(
+                            children: [
+                              _buildDishThumbnail(item.imageUrl),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        _buildVegSquare(item.isVeg),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            item.dishName,
+                                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text('₹${item.unitPrice.toStringAsFixed(0)} each', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: Colors.grey[300]!),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(Icons.remove, size: 16, color: Colors.green),
+                                      onPressed: () {
+                                        ref.read(cartProvider.notifier).decrementQuantity(item.dishId);
+                                        _schedulePricingQuote();
+                                      },
+                                    ),
+                                    AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 180),
+                                      transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+                                      child: Text(
+                                        '${item.quantity}',
+                                        key: ValueKey('${item.dishId}-${item.quantity}'),
+                                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(Icons.add, size: 16, color: Colors.green),
+                                      onPressed: () {
+                                        ref.read(cartProvider.notifier).incrementQuantity(item.dishId);
+                                        _schedulePricingQuote();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                width: 54,
+                                child: Text(
+                                  '₹${item.totalPrice.toStringAsFixed(0)}',
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+
+                // Payment Method Card (Online vs COD)
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Payment Method', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(() => _paymentMethod = 'ONLINE'),
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: _paymentMethod == 'ONLINE' ? Colors.orange[50] : Colors.grey[50],
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.grey[300]!,
+                                    width: _paymentMethod == 'ONLINE' ? 2 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.payment, color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.grey, size: 20),
+                                    const SizedBox(width: 8),
+                                    Text('Pay Online', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.black87)),
+                                  ],
+                                ),
+                              ),
                             ),
-                            child: Icon(labelIcon, color: iconColor, size: 22),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                            child: InkWell(
+                              onTap: () => setState(() => _paymentMethod = 'COD'),
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: _paymentMethod == 'COD' ? Colors.orange[50] : Colors.grey[50],
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: _paymentMethod == 'COD' ? const Color(0xFFfc8019) : Colors.grey[300]!,
+                                    width: _paymentMethod == 'COD' ? 2 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Text('Delivery Address ($displayLabel)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black)),
+                                    Icon(Icons.money, color: _paymentMethod == 'COD' ? const Color(0xFFfc8019) : Colors.grey, size: 20),
+                                    const SizedBox(width: 8),
+                                    Text('Cash on Delivery', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: _paymentMethod == 'COD' ? const Color(0xFFfc8019) : Colors.black87)),
                                   ],
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  displayFullAddr,
-                                  style: const TextStyle(color: Colors.black54, fontSize: 13, height: 1.3),
-                                ),
-                              ],
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              await SwiggyAddressModal.showSelectionSheet(context, ref);
-                              _fetchPricingQuote();
-                            },
-                            child: const Text('CHANGE', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      const Divider(height: 1),
-                      const SizedBox(height: 12),
-                      InkWell(
-                        onTap: () async {
-                          await SwiggyAddressModal.showSelectionSheet(context, ref);
-                          _fetchPricingQuote();
-                        },
-                        child: Row(
-                          children: [
-                            const Icon(Icons.person_outline, size: 16, color: Colors.grey),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                displayContact,
-                                style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.w500),
                               ),
                             ),
-                            const Icon(Icons.edit_outlined, size: 16, color: Color(0xFFfc8019)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-
-            // Order Items List
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Your Items', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      TextButton(
-                        onPressed: () {
-                          ref.read(cartProvider.notifier).clearCart();
-                          _fetchPricingQuote();
-                        },
-                        child: const Text('Clear Cart', style: TextStyle(color: Colors.red)),
-                      )
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ...cartState.items.values.map((item) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.circle,
-                            color: item.isVeg ? Colors.green[700] : Colors.red[700],
-                            size: 14,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(item.dishName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                                Text('₹${item.unitPrice.toStringAsFixed(0)} each', style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            decoration: BoxDecoration(
-                              border: Border.all(color: Colors.grey[300]!),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                  padding: EdgeInsets.zero,
-                                  icon: const Icon(Icons.remove, size: 16, color: Colors.green),
-                                  onPressed: () {
-                                    ref.read(cartProvider.notifier).decrementQuantity(item.dishId);
-                                    _fetchPricingQuote();
-                                  },
-                                ),
-                                Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
-                                IconButton(
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                  padding: EdgeInsets.zero,
-                                  icon: const Icon(Icons.add, size: 16, color: Colors.green),
-                                  onPressed: () {
-                                    ref.read(cartProvider.notifier).incrementQuantity(item.dishId);
-                                    _fetchPricingQuote();
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Text('₹${item.totalPrice.toStringAsFixed(0)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                ],
-              ),
-            ),
-
-            // Coupons & Offers Card
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              margin: const EdgeInsets.only(bottom: 12),
-              child: InkWell(
-                onTap: () => _showCouponsBottomSheet(quote),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(8)),
-                      child: const Icon(Icons.local_offer, color: Color(0xFFfc8019), size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty
-                                ? 'Coupon ${quote.appliedCouponCode} Applied 🎉'
-                                : 'Apply Coupon & Offers',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty
-                                  ? const Color(0xFF60b246)
-                                  : Colors.black87,
-                            ),
-                          ),
-                          Text(
-                            quote.couponDiscount > 0
-                                ? 'Saving ₹${quote.couponDiscount.toStringAsFixed(0)} on this order'
-                                : 'Save extra with coupons and bank offers',
-                            style: const TextStyle(color: Colors.grey, fontSize: 12),
                           ),
                         ],
                       ),
-                    ),
-                    const Icon(Icons.chevron_right, color: Colors.grey),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
 
-            // Live Bill Details
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 100),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Bill Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      if (quote.commissionGapPercent > 0)
-                        Text(
-                          'Save ${quote.commissionGapPercent.toStringAsFixed(0)}% vs other apps',
-                          style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 11),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Item Total
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Item Total (Food Subtotal)', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                      Text('₹${quote.foodSubtotal.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-
-                  // Packaging Charge
-                  if (quote.packagingCharge > 0) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // Coupons & Offers Card
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: InkWell(
+                    onTap: () => _showCouponsBottomSheet(quote),
+                    child: Row(
                       children: [
-                        const Text('Packaging Charge', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                        Text('₹${quote.packagingCharge.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                      ],
-                    ),
-                  ],
-
-                  // Delivery Fee
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          const Text('Delivery Fee ', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                          if (quote.distanceKm > 0) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(4)),
-                              child: Text(
-                                '${quote.distanceKm.toStringAsFixed(1)} km',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(8)),
+                          child: const Icon(Icons.local_offer, color: Color(0xFFfc8019), size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty
+                                    ? 'Coupon ${quote.appliedCouponCode} Applied 🎉'
+                                    : 'Apply Coupon & Offers',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: quote.appliedCouponCode != null && quote.appliedCouponCode!.isNotEmpty
+                                      ? const Color(0xFF60b246)
+                                      : Colors.black87,
+                                ),
                               ),
-                            ),
-                          ],
-                        ],
+                              Text(
+                                quote.couponDiscount > 0
+                                    ? 'Saving ₹${quote.couponDiscount.toStringAsFixed(0)} on this order'
+                                    : 'Save extra with coupons and offers',
+                                style: const TextStyle(color: Colors.grey, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.grey),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Bill Details Card (or shimmer while first quote loads)
+                if (_isLoadingQuote && _pricingQuote == null)
+                  _buildBillShimmerCard()
+                else
+                  Container(
+                    color: Colors.white,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_isLoadingQuote)
+                          const LinearProgressIndicator(
+                            minHeight: 2.5,
+                            color: Color(0xFFfc8019),
+                            backgroundColor: Color(0xFFFFF3E0),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Bill Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                  if (_isLoadingQuote)
+                                    const Text(
+                                      'Updating bill...',
+                                      style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.w600, fontSize: 11),
+                                    )
+                                  else if (quote.commissionGapPercent > 0)
+                                    Text(
+                                      'Save ${quote.commissionGapPercent.toStringAsFixed(0)}% vs other apps',
+                                      style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 11),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Item Total (Food Subtotal)', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                                  Text('₹${quote.foodSubtotal.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                                ],
+                              ),
+                              if (quote.packagingCharge > 0) ...[
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Packaging Charge', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                                    Text('₹${quote.packagingCharge.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Text('Delivery Fee ', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                                      if (quote.distanceKm > 0)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(4)),
+                                          child: Text(
+                                            '${quote.distanceKm.toStringAsFixed(1)} km',
+                                            style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  quote.baseDeliveryFee <= 0
+                                      ? const Text('FREE', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF60b246), fontSize: 13))
+                                      : Text('₹${quote.baseDeliveryFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                                ],
+                              ),
+                              if (quote.longDistanceFee > 0) ...[
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Long Distance Fee', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                                    Text('₹${quote.longDistanceFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Platform Fee', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                                  Text('₹${quote.platformFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text('GST Taxes (${quote.gstRatePercent.toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.black87, fontSize: 13)),
+                                  Text('₹${quote.gstAmount.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                                ],
+                              ),
+                              if (quote.couponDiscount > 0) ...[
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Coupon Discount (${quote.appliedCouponCode ?? "Applied"})',
+                                      style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                    Text(
+                                      '-₹${quote.couponDiscount.toStringAsFixed(2)}',
+                                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF60b246), fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 12),
+                                child: Divider(),
+                              ),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('To Pay', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 200),
+                                    child: Text(
+                                      '₹${quote.grandTotal.toStringAsFixed(2)}',
+                                      key: ValueKey(quote.grandTotal.toStringAsFixed(2)),
+                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.black),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          bottomSheet: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 10, offset: const Offset(0, -4)),
+              ],
+            ),
+            child: SafeArea(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          '₹${quote.grandTotal.toStringAsFixed(0)}',
+                          key: ValueKey(quote.grandTotal.toStringAsFixed(0)),
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                        ),
                       ),
-                      quote.deliveryFee == 0
-                          ? const Text('FREE', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF60b246), fontSize: 13))
-                          : Text('₹${quote.deliveryFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
+                      Text(
+                        _paymentMethod == 'ONLINE' ? 'RAZORPAY PREPAID' : 'CASH ON DELIVERY',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                      ),
                     ],
                   ),
-
-                  // Long Distance Fee
-                  if (quote.longDistanceFee > 0) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Long Distance Fee', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                        Text('₹${quote.longDistanceFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                      ],
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isUnserviceable ? Colors.grey[400] : const Color(0xFF60b246),
+                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                  ],
-
-                  // Platform Fee
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Platform Fee', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                      Text('₹${quote.platformFee.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-
-                  // GST Taxes
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('GST Taxes (${quote.gstRatePercent.toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.black87, fontSize: 13)),
-                      Text('₹${quote.gstAmount.toStringAsFixed(2)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-
-                  // Coupon Discount
-                  if (quote.couponDiscount > 0) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Coupon Discount (${quote.appliedCouponCode ?? "Applied"})', style: const TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 13)),
-                        Text('-₹${quote.couponDiscount.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF60b246), fontSize: 13)),
-                      ],
-                    ),
-                  ],
-
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(),
-                  ),
-
-                  // Grand Total
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('To Pay', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('₹${quote.grandTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.black)),
-                    ],
+                    onPressed: (_isPlacingOrder || isUnserviceable) ? null : () => _placeOrder(quote.grandTotal),
+                    child: _isPlacingOrder
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : Text(
+                            isUnserviceable ? 'UNSERVICEABLE' : 'PROCEED TO PAY',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-      bottomSheet: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, -5))
-          ],
-        ),
-        child: SafeArea(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('₹${quote.grandTotal.toStringAsFixed(0)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  const Text('ONLINE PAYMENT', style: TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
-                ],
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isUnserviceable ? Colors.grey[400] : const Color(0xFF60b246),
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                onPressed: (_isPlacingOrder || isUnserviceable) ? null : () => _placeOrder(quote.grandTotal),
-                child: _isPlacingOrder
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                      )
-                    : Text(
-                        isUnserviceable ? 'UNSERVICEABLE' : 'PROCEED TO PAY',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-              ),
-            ],
           ),
         ),
-      ),
+        if (_isPlacingOrder)
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.35),
+                child: Center(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 8))],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF3E0),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: const Color(0xFFfc8019).withValues(alpha: 0.3), width: 2),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: CircularProgressIndicator(color: Color(0xFFfc8019), strokeWidth: 3),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Placing Your Order...',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Confirming items with ${cartState.restaurantName ?? 'restaurant'}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

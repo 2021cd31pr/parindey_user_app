@@ -127,7 +127,8 @@ final nearbyRestaurantsProvider = FutureProvider.family<List<RestaurantModel>, P
 
 final globalCategoriesProvider = FutureProvider<List<CategoryModel>>((ref) async {
   final api = ref.watch(userApiServiceProvider);
-  return api.getAllCategories();
+  final selectedCity = ref.watch(selectedCityProvider);
+  return api.getAllCategories(cityId: selectedCity?.id);
 });
 
 final dishesByCategoryProvider = FutureProvider.family<List<DishModel>, String>((ref, categoryId) async {

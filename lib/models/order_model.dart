@@ -1,5 +1,81 @@
 import 'cart_item_model.dart';
 
+String? _parseOrderImageUrl(dynamic url) {
+  if (url == null) return null;
+  final str = url.toString().trim();
+  if (str.isEmpty || str == 'null' || str == 'undefined') return null;
+  if (str.startsWith('/')) {
+    return 'https://parindey-production.up.railway.app$str';
+  }
+  return str;
+}
+
+class OrderItemDetail {
+  final String id;
+  final String? dishId;
+  final String dishName;
+  final String? imageUrl;
+  final bool? isVeg;
+  final int quantity;
+  final double unitPrice;
+  final double subtotal;
+
+  const OrderItemDetail({
+    required this.id,
+    this.dishId,
+    required this.dishName,
+    this.imageUrl,
+    this.isVeg,
+    required this.quantity,
+    required this.unitPrice,
+    required this.subtotal,
+  });
+
+  factory OrderItemDetail.fromDynamic(dynamic raw) {
+    if (raw is OrderItemDetail) return raw;
+    if (raw is Map) {
+      final map = Map<String, dynamic>.from(raw);
+      final rawDishId = map['dishId']?.toString();
+      final qty = (map['quantity'] as num?)?.toInt() ?? 1;
+      final unit = (map['unitPrice'] as num?)?.toDouble() ??
+          (map['price'] as num?)?.toDouble() ??
+          0.0;
+      final sub = (map['subtotal'] as num?)?.toDouble() ?? (unit * qty);
+      final vegVal = map.containsKey('isVeg')
+          ? map['isVeg'] as bool?
+          : (map.containsKey('veg') ? map['veg'] as bool? : null);
+
+      return OrderItemDetail(
+        id: map['id']?.toString() ?? '',
+        dishId: (rawDishId == null || rawDishId == 'null' || rawDishId.isEmpty)
+            ? null
+            : rawDishId,
+        dishName: map['dishName']?.toString() ??
+            map['name']?.toString() ??
+            'Food Item',
+        imageUrl: _parseOrderImageUrl(
+          map['dishImageUrl'] ??
+              map['imageUrl'] ??
+              map['image'] ??
+              map['photo'] ??
+              map['picture'],
+        ),
+        isVeg: vegVal,
+        quantity: qty,
+        unitPrice: unit,
+        subtotal: sub,
+      );
+    }
+    return const OrderItemDetail(
+      id: '',
+      dishName: 'Food Item',
+      quantity: 1,
+      unitPrice: 0.0,
+      subtotal: 0.0,
+    );
+  }
+}
+
 class OrderRequest {
   final String restaurantId;
   final String customerName;
@@ -62,6 +138,7 @@ class OrderResponse {
   final String? restaurantName;
   final String? restaurantAddress;
   final String? restaurantPhone;
+  final String? restaurantImageUrl;
   final double? restaurantLatitude;
   final double? restaurantLongitude;
   final String status;
@@ -82,16 +159,16 @@ class OrderResponse {
   final DateTime? createdAt;
   final List<dynamic>? items;
 
-  // ⏱️ TIMER & STATUS TRACKING FIELDS
-  final int prepTimeMinutes;          
-  final DateTime? prepEndsAt;         
-  final int prepExtendedCount;        
-  final DateTime? acceptedAt;         
-  final DateTime? pickupArrivedAt;    
-  final DateTime? pickedUpAt;         
+  // TIMER & STATUS TRACKING FIELDS
+  final int prepTimeMinutes;
+  final DateTime? prepEndsAt;
+  final int prepExtendedCount;
+  final DateTime? acceptedAt;
+  final DateTime? pickupArrivedAt;
+  final DateTime? pickedUpAt;
   final int remainingPrepSeconds;
 
-  // 💰 LIVE BILL BREAKDOWN FIELDS FROM BACKEND
+  // LIVE BILL BREAKDOWN FIELDS FROM BACKEND
   final double foodSubtotal;
   final double packagingCharge;
   final double deliveryFee;
@@ -102,6 +179,8 @@ class OrderResponse {
   final String? appliedCouponCode;
   final double distanceKm;
   final String? deliveryOtp;
+  final double? deliveryPartnerLatitude;
+  final double? deliveryPartnerLongitude;
 
   OrderResponse({
     required this.id,
@@ -109,6 +188,7 @@ class OrderResponse {
     this.restaurantName,
     this.restaurantAddress,
     this.restaurantPhone,
+    this.restaurantImageUrl,
     this.restaurantLatitude,
     this.restaurantLongitude,
     required this.status,
@@ -145,24 +225,61 @@ class OrderResponse {
     this.appliedCouponCode,
     this.distanceKm = 0.0,
     this.deliveryOtp,
+    this.deliveryPartnerLatitude,
+    this.deliveryPartnerLongitude,
   });
 
+  List<OrderItemDetail> get parsedItems {
+    if (items == null || items!.isEmpty) return const [];
+    return items!
+        .map(OrderItemDetail.fromDynamic)
+        .where((item) => item.dishName.trim().isNotEmpty)
+        .toList();
+  }
+
   factory OrderResponse.fromJson(Map<String, dynamic> json) {
-    double total = (json['totalAmount'] as num?)?.toDouble() ?? (json['grandTotal'] as num?)?.toDouble() ?? 0.0;
-    double subtotal = (json['foodSubtotal'] as num?)?.toDouble() ?? (json['subtotal'] as num?)?.toDouble() ?? total;
+    final rawItems = json['items'] as List<dynamic>?;
+    final parsedItemSum = (rawItems ?? const [])
+        .map(OrderItemDetail.fromDynamic)
+        .fold<double>(0.0, (sum, item) => sum + item.subtotal);
+
+    double total = (json['totalAmount'] as num?)?.toDouble() ??
+        (json['grandTotal'] as num?)?.toDouble() ??
+        0.0;
+    double subtotal = (json['foodSubtotal'] as num?)?.toDouble() ??
+        (json['subtotal'] as num?)?.toDouble() ??
+        (parsedItemSum > 0 ? parsedItemSum : total);
     double pkg = (json['packagingCharge'] as num?)?.toDouble() ?? 0.0;
-    double del = (json['deliveryFee'] as num?)?.toDouble() ?? (json['baseDeliveryFee'] as num?)?.toDouble() ?? 0.0;
+    double del = (json['deliveryFee'] as num?)?.toDouble() ??
+        (json['baseDeliveryFee'] as num?)?.toDouble() ??
+        0.0;
     double longDel = (json['longDistanceFee'] as num?)?.toDouble() ?? 0.0;
-    double plat = (json['platformFee'] as num?)?.toDouble() ?? 8.0;
-    double gst = (json['gstAmount'] as num?)?.toDouble() ?? (json['gst'] as num?)?.toDouble() ?? 0.0;
-    double cDiscount = (json['couponDiscount'] as num?)?.toDouble() ?? (json['discount'] as num?)?.toDouble() ?? 0.0;
+    double plat = (json['platformFee'] as num?)?.toDouble() ?? 0.0;
+    double gst = (json['gstAmount'] as num?)?.toDouble() ??
+        (json['gst'] as num?)?.toDouble() ??
+        0.0;
+    double cDiscount = (json['couponDiscount'] as num?)?.toDouble() ??
+        (json['discount'] as num?)?.toDouble() ??
+        0.0;
+
+    final rawRestaurantName = json['restaurantName']?.toString() ??
+        json['restaurant']?['name']?.toString() ??
+        json['hotelName']?.toString() ??
+        json['storeName']?.toString() ??
+        json['partnerName']?.toString();
 
     return OrderResponse(
       id: json['id']?.toString() ?? json['orderId']?.toString() ?? '',
       restaurantId: json['restaurantId']?.toString() ?? '',
-      restaurantName: (json['restaurantName']?.toString() ?? json['restaurant']?['name']?.toString() ?? json['hotelName']?.toString() ?? json['storeName']?.toString() ?? json['partnerName']?.toString()) == 'null' ? null : (json['restaurantName']?.toString() ?? json['restaurant']?['name']?.toString() ?? json['hotelName']?.toString() ?? json['storeName']?.toString() ?? json['partnerName']?.toString()),
-      restaurantAddress: json['restaurantAddress']?.toString() ?? json['restaurant']?['address']?.toString(),
+      restaurantName: rawRestaurantName == 'null' ? null : rawRestaurantName,
+      restaurantAddress: json['restaurantAddress']?.toString() ??
+          json['restaurant']?['address']?.toString(),
       restaurantPhone: json['restaurantPhone']?.toString(),
+      restaurantImageUrl: _parseOrderImageUrl(
+        json['restaurantImageUrl'] ??
+            json['restaurantImage'] ??
+            json['restaurant']?['imageUrl'],
+      ),
       restaurantLatitude: (json['restaurantLatitude'] as num?)?.toDouble(),
       restaurantLongitude: (json['restaurantLongitude'] as num?)?.toDouble(),
       status: json['status']?.toString() ?? 'PLACED',
@@ -170,25 +287,44 @@ class OrderResponse {
       customerName: json['customerName']?.toString() ?? '',
       customerPhone: json['customerPhone']?.toString() ?? '',
       deliveryAddress: json['deliveryAddress']?.toString() ?? '',
-      deliveryLatitude: (json['deliveryLatitude'] as num?)?.toDouble() ?? (json['latitude'] as num?)?.toDouble(),
-      deliveryLongitude: (json['deliveryLongitude'] as num?)?.toDouble() ?? (json['longitude'] as num?)?.toDouble(),
+      deliveryLatitude: (json['deliveryLatitude'] as num?)?.toDouble() ??
+          (json['latitude'] as num?)?.toDouble(),
+      deliveryLongitude: (json['deliveryLongitude'] as num?)?.toDouble() ??
+          (json['longitude'] as num?)?.toDouble(),
       paymentMethod: json['paymentMethod']?.toString() ?? 'ONLINE',
       paymentStatus: json['paymentStatus']?.toString() ?? 'PAID',
       assignedToAdminAt: json['assignedToAdminAt']?.toString(),
       deliveryPartnerId: json['deliveryPartnerId']?.toString(),
-      deliveryPartnerName: json['deliveryPartnerName']?.toString() ?? json['deliveryBoyName']?.toString(),
-      deliveryPartnerPhone: json['deliveryPartnerPhone']?.toString() ?? json['deliveryBoyPhone']?.toString(),
-      assignedDeliveryAt: json['assignedDeliveryAt'] != null ? DateTime.tryParse(json['assignedDeliveryAt']) : null,
-      deliveredAt: json['deliveredAt'] != null ? DateTime.tryParse(json['deliveredAt']) : null,
-      createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt']) : null,
-      items: json['items'] as List<dynamic>?,
+      deliveryPartnerName: json['deliveryPartnerName']?.toString() ??
+          json['deliveryBoyName']?.toString(),
+      deliveryPartnerPhone: json['deliveryPartnerPhone']?.toString() ??
+          json['deliveryBoyPhone']?.toString(),
+      assignedDeliveryAt: json['assignedDeliveryAt'] != null
+          ? DateTime.tryParse(json['assignedDeliveryAt'].toString())
+          : null,
+      deliveredAt: json['deliveredAt'] != null
+          ? DateTime.tryParse(json['deliveredAt'].toString())
+          : null,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString())
+          : null,
+      items: rawItems,
       prepTimeMinutes: (json['prepTimeMinutes'] as num?)?.toInt() ?? 10,
-      prepEndsAt: json['prepEndsAt'] != null ? DateTime.tryParse(json['prepEndsAt']) : null,
+      prepEndsAt: json['prepEndsAt'] != null
+          ? DateTime.tryParse(json['prepEndsAt'].toString())
+          : null,
       prepExtendedCount: (json['prepExtendedCount'] as num?)?.toInt() ?? 0,
-      acceptedAt: json['acceptedAt'] != null ? DateTime.tryParse(json['acceptedAt']) : null,
-      pickupArrivedAt: json['pickupArrivedAt'] != null ? DateTime.tryParse(json['pickupArrivedAt']) : null,
-      pickedUpAt: json['pickedUpAt'] != null ? DateTime.tryParse(json['pickedUpAt']) : null,
-      remainingPrepSeconds: (json['remainingPrepSeconds'] as num?)?.toInt() ?? 0,
+      acceptedAt: json['acceptedAt'] != null
+          ? DateTime.tryParse(json['acceptedAt'].toString())
+          : null,
+      pickupArrivedAt: json['pickupArrivedAt'] != null
+          ? DateTime.tryParse(json['pickupArrivedAt'].toString())
+          : null,
+      pickedUpAt: json['pickedUpAt'] != null
+          ? DateTime.tryParse(json['pickedUpAt'].toString())
+          : null,
+      remainingPrepSeconds:
+          (json['remainingPrepSeconds'] as num?)?.toInt() ?? 0,
       foodSubtotal: subtotal,
       packagingCharge: pkg,
       deliveryFee: del,
@@ -196,9 +332,12 @@ class OrderResponse {
       platformFee: plat,
       gstAmount: gst,
       couponDiscount: cDiscount,
-      appliedCouponCode: json['appliedCouponCode']?.toString() ?? json['couponCode']?.toString(),
+      appliedCouponCode: json['appliedCouponCode']?.toString() ??
+          json['couponCode']?.toString(),
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
       deliveryOtp: json['deliveryOtp']?.toString(),
+      deliveryPartnerLatitude: (json['deliveryPartnerLatitude'] as num?)?.toDouble(),
+      deliveryPartnerLongitude: (json['deliveryPartnerLongitude'] as num?)?.toDouble(),
     );
   }
 }

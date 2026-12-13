@@ -75,12 +75,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   bool _isInitializing = true;
   bool _isServiceAvailable = true;
-  String _detectedCity = 'Indore';
+  String _detectedCity = '';
   final ScrollController _scrollController = ScrollController();
   int _visibleRestaurantCount = 10;
 
   HomeRecommendationResponse? _homeRecommendations;
   bool _isLoadingRecommendations = false;
+  int _recommendationRequestToken = 0;
 
   @override
   void initState() {
@@ -93,8 +94,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  Future<void> _fetchHomeRecommendations() async {
-    if (_isLoadingRecommendations) return;
+  Future<void> _fetchHomeRecommendations({bool forceRefresh = false}) async {
+    if (_isLoadingRecommendations && !forceRefresh) return;
+    final int requestToken = ++_recommendationRequestToken;
     setState(() => _isLoadingRecommendations = true);
 
     try {
@@ -104,8 +106,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final savedAddresses = ref.read(savedAddressesProvider);
       final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-      final double targetLat = activeAddress?.latitude ?? _userGpsPos?.latitude ?? 22.7196;
-      final double targetLng = activeAddress?.longitude ?? _userGpsPos?.longitude ?? 75.8577;
+      final double? targetLat = gpsNearbyRestaurants != null
+          ? _userGpsPos?.latitude
+          : activeAddress?.latitude;
+      final double? targetLng = gpsNearbyRestaurants != null
+          ? _userGpsPos?.longitude
+          : activeAddress?.longitude;
 
       final recs = await api.getHomeRecommendations(
         cityId: selectedCity?.id,
@@ -115,14 +121,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         radiusInKm: 15.0,
       );
 
-      if (mounted) {
+      if (mounted && requestToken == _recommendationRequestToken) {
         setState(() {
           _homeRecommendations = recs;
           _isLoadingRecommendations = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoadingRecommendations = false);
+      if (mounted && requestToken == _recommendationRequestToken) {
+        setState(() => _isLoadingRecommendations = false);
+      }
     }
   }
 
@@ -165,32 +173,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     _userGpsPos = pos;
     final address = await LocationService.reverseGeocode(pos.latitude, pos.longitude);
-    final userCity = address.city.isNotEmpty ? address.city : 'Indore';
+    final userCity = address.city.trim();
     _detectedCity = userCity;
 
     try {
       final api = ref.read(userApiServiceProvider);
       final dbCities = await api.getCities();
 
-      final match = dbCities.where((c) => c.name.toLowerCase() == userCity.toLowerCase()).firstOrNull;
+      final match = userCity.isNotEmpty
+          ? dbCities.where((c) => c.name.toLowerCase() == userCity.toLowerCase()).firstOrNull
+          : dbCities.firstOrNull;
 
       if (mounted) {
         if (match != null) {
           ref.read(selectedCityProvider.notifier).selectCity(match);
           setState(() {
+            gpsNearbyRestaurants = null;
             _isServiceAvailable = true;
             _isInitializing = false;
           });
-          // If the city is Indore, do not force the nearby GPS filter.
-          // Otherwise, fetch and show nearby restaurants
-          if (userCity.toLowerCase() != 'indore') {
-            api.getNearbyRestaurants(latitude: pos.latitude, longitude: pos.longitude, radiusInKm: 15.0).then((nearby) {
-              if (mounted) setState(() => gpsNearbyRestaurants = nearby);
-            });
-          } else {
-             // For Indore, we want to show all restaurants by default
-            setState(() => gpsNearbyRestaurants = null);
-          }
+          _fetchHomeRecommendations(forceRefresh: true);
         } else {
           setState(() {
             _isServiceAvailable = false;
@@ -222,51 +224,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     try {
       final address = await LocationService.reverseGeocode(position.latitude, position.longitude);
-      final userCity = address.city.isNotEmpty ? address.city : 'Indore';
+      final userCity = address.city.trim();
 
       final api = ref.read(userApiServiceProvider);
+      final dbCities = await api.getCities();
+      final match = userCity.isNotEmpty
+          ? dbCities.where((c) => c.name.toLowerCase() == userCity.toLowerCase()).firstOrNull
+          : null;
 
-      if (userCity.toLowerCase() == 'indore') {
-        // If Indore, do not restrict to nearby radius, show all
-        setState(() {
-          _userGpsPos = position;
-          gpsNearbyRestaurants = null;
-          isGpsLoading = false;
-        });
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Auto-detected Indore. Showing all city restaurants!'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-      } else {
-        final nearby = await api.getNearbyRestaurants(
-          latitude: position.latitude,
-          longitude: position.longitude,
-          radiusInKm: 15.0,
-        );
-
-        setState(() {
-          _userGpsPos = position;
-          gpsNearbyRestaurants = nearby;
-          isGpsLoading = false;
-        });
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Found ${nearby.length} nearby restaurants via GPS'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
+      if (match != null) {
+        ref.read(selectedCityProvider.notifier).selectCity(match);
       }
+
+      final nearby = await api.getNearbyRestaurants(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        radiusInKm: 15.0,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _userGpsPos = position;
+        gpsNearbyRestaurants = nearby;
+        _isServiceAvailable = true;
+        isGpsLoading = false;
+      });
+      _fetchHomeRecommendations(forceRefresh: true);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Found ${nearby.length} nearby restaurants via GPS'),
+          backgroundColor: Colors.green,
+        ),
+      );
     } catch (e) {
-      setState(() => isGpsLoading = false);
       if (mounted) {
+        setState(() => isGpsLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Location error: $e')),
         );
@@ -579,11 +572,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     if (recs == null) {
-      _fetchHomeRecommendations();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isLoadingRecommendations && _homeRecommendations == null) {
+          _fetchHomeRecommendations();
+        }
+      });
       return const HomeRecommendationShimmer();
     }
 
-    if (recs.isEmpty) return const SizedBox.shrink();
+    if (recs.recommendedForYou.isEmpty && recs.trendingNearYou.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,8 +608,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         if (recs.trendingNearYou.isNotEmpty)
           _buildRecommendationRail('Trending Near You 🔥', recs.trendingNearYou),
-        if (recs.greatDeals.isNotEmpty)
-          _buildRecommendationRail('Great Deals 🏷️', recs.greatDeals),
         const SizedBox(height: 12),
         Divider(thickness: 8, color: Colors.grey[100]),
       ],
@@ -683,12 +680,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       subtitle: Text(city.state),
                       trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFFfc8019)) : null,
                       onTap: () {
+                        final wasGpsMode = gpsNearbyRestaurants != null;
+                        final isSameCity = selectedCity?.id == city.id;
                         ref.read(selectedCityProvider.notifier).selectCity(city);
                         setState(() {
                           gpsNearbyRestaurants = null;
                           _isServiceAvailable = true; // FORCE AVAILABLE FOR MANUALLY SELECTED CITY!
                         });
                         Navigator.pop(context);
+                        if (isSameCity && wasGpsMode) {
+                          _fetchHomeRecommendations(forceRefresh: true);
+                        }
                       },
                     );
                   },
@@ -738,8 +740,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     ref.listen(selectedAddressProvider, (previous, next) {
       if (previous?.id != next?.id) {
-        _fetchHomeRecommendations();
+        _fetchHomeRecommendations(forceRefresh: true);
         ref.invalidate(restaurantsProvider);
+      }
+    });
+
+    ref.listen(selectedCityProvider, (previous, next) {
+      if (previous?.id != next?.id) {
+        setState(() {
+          _visibleRestaurantCount = 10;
+          _homeRecommendations = null;
+          gpsNearbyRestaurants = null;
+          _isServiceAvailable = true;
+        });
+        _fetchHomeRecommendations(forceRefresh: true);
       }
     });
 
@@ -751,7 +765,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final activeOrder = ref.watch(activeOrderProvider);
     final searchDishesAsync = searchQuery.isNotEmpty ? ref.watch(searchDishesProvider(searchQuery)) : null;
 
-    final currentCityName = selectedCity?.name ?? 'Indore';
+    final currentCityName = selectedCity?.name ?? (_detectedCity.isNotEmpty ? _detectedCity : 'Select City');
 
     if (_isInitializing) {
       return Scaffold(
@@ -872,7 +886,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               Text(
                                 gpsNearbyRestaurants != null
                                     ? 'Using GPS (Nearby)'
-                                    : '${selectedCity?.state ?? "Madhya Pradesh"} • Tap to change',
+                                    : (selectedCity?.state.isNotEmpty == true
+                                        ? '${selectedCity!.state} • Tap to change'
+                                        : 'Tap to change city'),
                                 style: const TextStyle(
                                   color: Colors.grey,
                                   fontSize: 12,
@@ -998,101 +1014,120 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             // What's on your mind? (Global Categories Carousel)
             if (searchQuery.isEmpty)
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "What's on your mind?",
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black),
-                      ),
-                      const SizedBox(height: 16),
-                      globalCategoriesAsync.when(
-                        data: (categories) {
-                          final List<String> defaultImages = [
-                            'https://images.unsplash.com/photo-1589302168068-964664d93cb0?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
-                            'https://images.unsplash.com/photo-1513104890138-7c749659a591?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
-                            'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
-                            'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
-                          ];
+                child: globalCategoriesAsync.when(
+                  data: (categories) {
+                    if (categories.isEmpty) return const SizedBox.shrink();
 
-                          if (categories.isEmpty) return const SizedBox.shrink();
+                    final List<String> defaultImages = [
+                      'https://images.unsplash.com/photo-1589302168068-964664d93cb0?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
+                      'https://images.unsplash.com/photo-1513104890138-7c749659a591?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
+                      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
+                      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80',
+                    ];
 
-                          return SizedBox(
-                            height: 110,
-                            child: ListView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: categories.length,
-                              itemBuilder: (context, index) {
-                                final cat = categories[index];
-                                final fallbackImg = defaultImages[index % defaultImages.length];
-                                final catImg = (cat.imageUrl != null && cat.imageUrl!.isNotEmpty)
-                                    ? cat.imageUrl!
-                                    : fallbackImg;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                "What's on your mind?",
+                                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black),
+                              ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                height: 110,
+                                child: ListView.builder(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: categories.length,
+                                  itemBuilder: (context, index) {
+                                    final cat = categories[index];
+                                    final fallbackImg = defaultImages[index % defaultImages.length];
+                                    final catImg = (cat.imageUrl != null && cat.imageUrl!.isNotEmpty)
+                                        ? cat.imageUrl!
+                                        : fallbackImg;
 
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 20),
-                                  child: InkWell(
-                                    onTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => CategoryDishesScreen(
-                                            categoryId: cat.id,
-                                            categoryName: cat.name,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    child: Column(
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(36),
-                                          child: SizedBox(
-                                            width: 72,
-                                            height: 72,
-                                            child: Image.network(
-                                              catImg,
-                                              width: 72,
-                                              height: 72,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (context, error, stackTrace) {
-                                                return Image.network(
-                                                  fallbackImg,
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 20),
+                                      child: InkWell(
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => CategoryDishesScreen(
+                                                categoryId: cat.id,
+                                                categoryName: cat.name,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        child: Column(
+                                          children: [
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(36),
+                                              child: SizedBox(
+                                                width: 72,
+                                                height: 72,
+                                                child: Image.network(
+                                                  catImg,
                                                   width: 72,
                                                   height: 72,
                                                   fit: BoxFit.cover,
-                                                );
-                                              },
+                                                  errorBuilder: (context, error, stackTrace) {
+                                                    return Image.network(
+                                                      fallbackImg,
+                                                      width: 72,
+                                                      height: 72,
+                                                      fit: BoxFit.cover,
+                                                    );
+                                                  },
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              cat.name,
+                                              style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.black87, fontSize: 13),
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          cat.name,
-                                          style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.black87, fontSize: 13),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(thickness: 8, color: Colors.grey[100]),
+                      ],
+                    );
+                  },
+                  loading: () => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "What's on your mind?",
+                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black),
                             ),
-                          );
-                        },
-                        loading: () => const CategoryCarouselShimmer(),
-                        error: (_, __) => const SizedBox.shrink(),
+                            SizedBox(height: 16),
+                            CategoryCarouselShimmer(),
+                          ],
+                        ),
                       ),
+                      Divider(thickness: 8, color: Colors.grey[100]),
                     ],
                   ),
+                  error: (_, __) => const SizedBox.shrink(),
                 ),
-              ),
-
-            // Divider
-            if (searchQuery.isEmpty)
-              SliverToBoxAdapter(
-                child: Divider(thickness: 8, color: Colors.grey[100]),
               ),
 
             // Global Search Results View for Dishes (Swiggy UI)
@@ -1368,15 +1403,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        gpsNearbyRestaurants != null
-                            ? 'Nearby Restaurants (GPS)'
-                            : 'Restaurants in $currentCityName',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black),
+                      Expanded(
+                        child: Text(
+                          gpsNearbyRestaurants != null
+                              ? 'Nearby Restaurants (GPS)'
+                              : 'Restaurants in $currentCityName',
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                       if (gpsNearbyRestaurants != null)
                         TextButton(
-                          onPressed: () => setState(() => gpsNearbyRestaurants = null),
+                          onPressed: () {
+                            setState(() => gpsNearbyRestaurants = null);
+                            _fetchHomeRecommendations(forceRefresh: true);
+                          },
                           child: const Text('Show All', style: TextStyle(color: Color(0xFFfc8019))),
                         ),
                     ],

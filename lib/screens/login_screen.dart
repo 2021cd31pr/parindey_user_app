@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,40 +16,57 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  static const Color _otpAccent = Color(0xFF25D366);
+  static const Color _otpButtonColor = Color(0xFF128C7E);
+
   int _selectedTabIndex = 0; // 0 for LOGIN, 1 for SIGN UP
   bool _otpSent = false;
   bool _isLoading = false;
+  String? _otpChannel;
+  bool _masterOtpEnabled = true;
+  int _resendCooldown = 0;
+  Timer? _resendTimer;
 
   // Single synchronized phone controller for consistency across tabs (Fix for Bug 04)
   final TextEditingController _phoneController = TextEditingController();
 
   // Controllers for Sign Up
   final TextEditingController _signUpNameController = TextEditingController();
-  final TextEditingController _signUpEmailController = TextEditingController();
-  final TextEditingController _signUpAddressController = TextEditingController();
 
   // Common OTP controller
   final TextEditingController _otpController = TextEditingController();
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _phoneController.dispose();
     _signUpNameController.dispose();
-    _signUpEmailController.dispose();
-    _signUpAddressController.dispose();
     _otpController.dispose();
     super.dispose();
+  }
+
+  void _startResendCooldown([int seconds = 60]) {
+    _resendTimer?.cancel();
+    final safeSeconds = seconds > 0 ? seconds : 60;
+    setState(() => _resendCooldown = safeSeconds);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown--);
+      }
+    });
   }
 
   String get _cleanPhone {
     String p = _phoneController.text.trim().replaceAll(RegExp(r'\D'), '');
     if (p.startsWith('91') && p.length == 12) return p.substring(2);
     return p;
-  }
-
-  bool _isValidEmail(String email) {
-    if (email.trim().isEmpty) return true; // Email is optional
-    return RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email.trim());
   }
 
   bool _isValidName(String name) {
@@ -118,7 +137,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  Future<void> _sendOTP() async {
+  Future<void> _sendOTP({bool isResend = false}) async {
     final phone = _cleanPhone;
 
     // 1. Phone number validation
@@ -145,7 +164,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // 2. Sign Up validations if on Sign Up tab (Tab 1)
     if (_selectedTabIndex == 1) {
       final name = _signUpNameController.text;
-      final email = _signUpEmailController.text;
 
       if (!_isValidName(name)) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -157,15 +175,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
-      if (!_isValidEmail(email)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Please enter a valid email address (e.g. name@example.com)'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-        return;
-      }
     }
 
     setState(() => _isLoading = true);
@@ -174,13 +183,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final api = ref.read(userApiServiceProvider);
       _otpController.clear();
 
+      OtpDispatchResult dispatchResult;
       if (_selectedTabIndex == 1) {
         // Sign-Up Tab -> Send Signup OTP
-        await api.sendSignupOtp(phone);
+        dispatchResult = await api.sendSignupOtp(phone);
       } else {
         // Login Tab -> Send Login OTP
         try {
-          await api.sendOtp(phone);
+          dispatchResult = await api.sendOtp(phone);
         } catch (e) {
           // If HTTP 404 (User is a new user, please sign up first), redirect automatically to Sign-Up!
           if (e is UserApiException && (e.statusCode == 404 || e.message.toLowerCase().contains('sign up') || e.message.toLowerCase().contains('new user'))) {
@@ -208,13 +218,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       setState(() {
         _otpSent = true;
         _isLoading = false;
+        _otpChannel = dispatchResult.channel;
+        _masterOtpEnabled = dispatchResult.masterOtpEnabled;
       });
+      _startResendCooldown(dispatchResult.cooldownSeconds);
 
       if (mounted) {
+        final snackMsg = dispatchResult.channel == 'SMS'
+            ? (isResend
+                ? 'SMS code resent to +91 $phone'
+                : 'SMS code requested for +91 $phone')
+            : 'OTP ready for +91 $phone';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('OTP sent successfully to +91 $phone'),
-            backgroundColor: const Color(0xFF60b246),
+            content: Text(snackMsg),
+            backgroundColor: dispatchResult.channel == 'SMS' ? _otpButtonColor : const Color(0xFF60b246),
           ),
         );
       }
@@ -254,14 +272,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         final name = _signUpNameController.text.trim();
         authResponse = await api.signup(phone: phone, otp: otp, fullName: name);
 
-        final email = _signUpEmailController.text.trim();
-        final address = _signUpAddressController.text.trim();
 
         ref.read(authProvider.notifier).setLoggedIn(
               authResponse,
               name: name,
-              email: email.isNotEmpty ? email : null,
-              address: address.isNotEmpty ? address : null,
             );
       } else {
         // Login flow -> POST /api/v1/auth/verify-otp
@@ -504,8 +518,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('Login to your account', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
-                              const SizedBox(height: 4),
-                              const Text('Enter your mobile number to receive an OTP', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE8F8EE),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: _otpAccent.withValues(alpha: 0.4)),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.sms_outlined, color: _otpButtonColor, size: 15),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Verify your mobile number',
+                                      style: TextStyle(
+                                        color: _otpButtonColor,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                               const SizedBox(height: 16),
                               TextField(
                                 controller: _phoneController,
@@ -533,7 +569,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             children: [
                               const Text('Create a new account', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
                               const SizedBox(height: 4),
-                              const Text('Fill out your details to get started', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                              const Text('Fill out your details to verify your mobile number', style: TextStyle(color: Colors.grey, fontSize: 13)),
                               const SizedBox(height: 16),
                               TextField(
                                 controller: _signUpNameController,
@@ -541,23 +577,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 decoration: InputDecoration(
                                   labelText: 'Full Name *',
                                   prefixIcon: const Icon(Icons.person_outline, color: themeColor),
-                                  filled: true,
-                                  fillColor: Colors.grey[50],
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: themeColor, width: 2),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _signUpEmailController,
-                                keyboardType: TextInputType.emailAddress,
-                                enabled: !_isLoading,
-                                decoration: InputDecoration(
-                                  labelText: 'Email Address (Optional)',
-                                  prefixIcon: const Icon(Icons.email_outlined, color: themeColor),
                                   filled: true,
                                   fillColor: Colors.grey[50],
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
@@ -587,22 +606,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: _signUpAddressController,
-                                enabled: !_isLoading,
-                                decoration: InputDecoration(
-                                  labelText: 'Delivery Address (Optional)',
-                                  prefixIcon: const Icon(Icons.location_on_outlined, color: themeColor),
-                                  filled: true,
-                                  fillColor: Colors.grey[50],
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: themeColor, width: 2),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -613,23 +616,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         SizedBox(
                           width: double.infinity,
                           height: 50,
-                          child: ElevatedButton(
+                          child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: themeColor,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               elevation: 2,
                             ),
-                            onPressed: _isLoading ? null : _sendOTP,
-                            child: _isLoading
+                            onPressed: _isLoading ? null : () => _sendOTP(),
+                            icon: _isLoading
+                                ? const SizedBox.shrink()
+                                : const Icon(Icons.chat_rounded, color: Colors.white, size: 19),
+                            label: _isLoading
                                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
                                 : Text(
-                                    _selectedTabIndex == 0 ? 'CONTINUE WITH OTP' : 'CREATE ACCOUNT & GET OTP',
+                                    _selectedTabIndex == 0 ? 'GET OTP' : 'CREATE ACCOUNT & GET OTP',
                                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 0.5),
                                   ),
                           ),
                         ),
                       ] else ...[
-                        // Swiggy & Zomato Style OTP Verification View
+                        // OTP verification
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -638,8 +644,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               children: [
                                 const Expanded(
                                   child: Text(
-                                    'VERIFICATION CODE',
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                                    'MOBILE VERIFICATION',
+                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 0.4),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -654,21 +660,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   onPressed: _isLoading
                                       ? null
                                       : () {
-                                          // Fix for Bug 08 & 09: Clear OTP input field and reset state cleanly
+                                          _resendTimer?.cancel();
                                           setState(() {
                                             _otpSent = false;
+                                            _resendCooldown = 0;
                                             _otpController.clear();
                                           });
                                         },
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'We have sent a 6-digit OTP to +91 $_cleanPhone',
-                              style: const TextStyle(color: Colors.grey, fontSize: 13),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                            const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.sms_outlined,
+                                  color: Colors.grey[700],
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    _otpChannel == 'SMS'
+                                        ? 'Enter the 6-digit SMS code for +91 $_cleanPhone'
+                                        : 'Enter the 6-digit OTP for +91 $_cleanPhone',
+                                    style: TextStyle(color: Colors.grey[700], fontSize: 13, height: 1.3),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 20),
 
@@ -694,29 +716,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ),
                             ),
 
-                            const SizedBox(height: 8),
-
-                            // Helper Badge
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.orange[50],
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.orange[200]!),
-                              ),
-                              child: const Row(
-                                children: [
-                                  Icon(Icons.info_outline, color: Color(0xFFe65100), size: 18),
-                                  SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Test Master OTP: Use 123456 or 000000',
-                                      style: TextStyle(color: Color(0xFFe65100), fontWeight: FontWeight.bold, fontSize: 12),
-                                    ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _resendCooldown > 0
+                                        ? 'Resend OTP in ${_resendCooldown}s'
+                                        : "Didn't receive a code?",
+                                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                ],
-                              ),
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: _otpButtonColor,
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  ),
+                                  onPressed: (_isLoading || _resendCooldown > 0)
+                                      ? null
+                                      : () => _sendOTP(isResend: true),
+                                  icon: const Icon(Icons.refresh, size: 15),
+                                  label: const Text(
+                                    'Resend OTP',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                  ),
+                                ),
+                              ],
                             ),
+
+                            if (_masterOtpEnabled) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.orange[50],
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.orange[200]!),
+                                ),
+                                child: const Row(
+                                  children: [
+                                    Icon(Icons.info_outline, color: Color(0xFFe65100), size: 18),
+                                    SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Master OTP active: Use 123456 or 000000',
+                                        style: TextStyle(color: Color(0xFFe65100), fontWeight: FontWeight.bold, fontSize: 12),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
 
                             const SizedBox(height: 20),
 

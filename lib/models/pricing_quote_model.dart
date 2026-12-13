@@ -58,7 +58,7 @@ class PricingQuoteResponse {
     double pkg = (json['packagingCharge'] as num?)?.toDouble() ?? 0.0;
     double baseDel = (json['baseDeliveryFee'] as num?)?.toDouble() ?? 0.0;
     double longDel = (json['longDistanceFee'] as num?)?.toDouble() ?? 0.0;
-    double totalDel = (json['deliveryFee'] as num?)?.toDouble() ?? (baseDel + longDel);
+    double totalDel = (json['totalDeliveryFee'] as num?)?.toDouble() ?? (json['deliveryFee'] as num?)?.toDouble() ?? (baseDel + longDel);
     double plat = (json['platformFee'] as num?)?.toDouble() ?? 8.0;
     double gst = (json['gstAmount'] as num?)?.toDouble() ?? (json['gst'] as num?)?.toDouble() ?? 0.0;
     double gstRate = (json['gstRatePercent'] as num?)?.toDouble() ?? 5.0;

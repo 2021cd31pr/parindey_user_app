@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/app_providers.dart';
+import '../services/connectivity_service.dart';
 import '../services/location_service.dart';
 import '../services/storage_service.dart';
 
@@ -13,7 +14,8 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProviderStateMixin {
+class _SplashScreenState extends ConsumerState<SplashScreen>
+    with TickerProviderStateMixin {
   late AnimationController _logoController;
   late AnimationController _radarController;
   late Animation<double> _logoScaleAnimation;
@@ -54,6 +56,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
   }
 
   Future<void> _initAppAndLocation() async {
+    final connectivityFuture = ConnectivityService.instance.checkConnection();
+
     // 1. Read cached address for instant display (<10ms)
     final cachedAddr = await StorageService.getString('userAddress');
     if (cachedAddr != null && cachedAddr.isNotEmpty && mounted) {
@@ -62,11 +66,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
       });
     }
 
-    // 2. Fetch fresh high-precision GPS position & address in background during splash screen
+    // 2. Fetch fresh high-precision GPS position & address if online
     try {
       final pos = await LocationService.getCurrentLocation();
-      if (pos != null) {
-        final addressDetails = await LocationService.reverseGeocode(pos.latitude, pos.longitude);
+      final isOnline = await connectivityFuture;
+      if (pos != null && isOnline) {
+        final addressDetails =
+            await LocationService.reverseGeocode(pos.latitude, pos.longitude);
         final fullAddr = addressDetails.fullAddress;
 
         if (fullAddr.isNotEmpty && mounted) {
@@ -77,24 +83,31 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
 
         // Save granular address & coordinates to StorageService
         await StorageService.setString('userHouseNo', addressDetails.houseNo);
-        await StorageService.setString('userStreetArea', addressDetails.streetArea);
+        await StorageService.setString(
+            'userStreetArea', addressDetails.streetArea);
         await StorageService.setString('userLandmark', addressDetails.landmark);
-        await StorageService.setString('userCityState', addressDetails.cityState);
+        await StorageService.setString(
+            'userCityState', addressDetails.cityState);
         await StorageService.setString('userPincode', addressDetails.pincode);
         await StorageService.setString('userAddress', fullAddr);
         await StorageService.setString('userLat', pos.latitude.toString());
         await StorageService.setString('userLng', pos.longitude.toString());
 
         // Pre-match city with DB
-        final userCity = addressDetails.city.isNotEmpty ? addressDetails.city : 'Indore';
+        final userCity =
+            addressDetails.city.isNotEmpty ? addressDetails.city : 'Indore';
         final api = ref.read(userApiServiceProvider);
         final dbCities = await api.getCities();
-        final match = dbCities.where((c) => c.name.toLowerCase() == userCity.toLowerCase()).firstOrNull;
+        final match = dbCities
+            .where((c) => c.name.toLowerCase() == userCity.toLowerCase())
+            .firstOrNull;
         if (match != null) {
           ref.read(selectedCityProvider.notifier).selectCity(match);
         }
       }
     } catch (_) {}
+
+    await connectivityFuture;
 
     // 3. Ensure Auth State is read from StorageService before routing decision
     await ref.read(authProvider.notifier).checkLoginStatus();
@@ -104,7 +117,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
     if (!mounted) return;
     final authState = ref.read(authProvider);
 
-    if (!authState.isLoggedIn || authState.phone == null || authState.phone!.isEmpty) {
+    if (!authState.isLoggedIn ||
+        authState.phone == null ||
+        authState.phone!.isEmpty) {
       Navigator.pushReplacementNamed(context, '/auth');
     } else if (authState.name == null || authState.name!.trim().isEmpty) {
       Navigator.pushReplacementNamed(context, '/signup-profile');
@@ -143,12 +158,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: primaryColor.withValues(
-                                    alpha: (1.0 - _radarController.value).clamp(0.0, 0.4),
+                                    alpha: (1.0 - _radarController.value)
+                                        .clamp(0.0, 0.4),
                                   ),
                                   width: 2,
                                 ),
                                 color: primaryColor.withValues(
-                                  alpha: (1.0 - _radarController.value).clamp(0.0, 0.15),
+                                  alpha: (1.0 - _radarController.value)
+                                      .clamp(0.0, 0.15),
                                 ),
                               ),
                             ),
@@ -185,7 +202,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                                   color: primaryColor,
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(Icons.restaurant_menu, size: 54, color: Colors.white),
+                                child: const Icon(Icons.restaurant_menu,
+                                    size: 54, color: Colors.white),
                               ),
                             ),
                           ),
@@ -223,13 +241,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
               right: 20,
               bottom: 30,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
                   color: Colors.orange[50],
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.orange[200]!),
                   boxShadow: const [
-                    BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 2))
+                    BoxShadow(
+                        color: Colors.black12,
+                        blurRadius: 8,
+                        offset: Offset(0, 2))
                   ],
                 ),
                 child: Row(
@@ -248,14 +270,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: primaryColor.withValues(
-                                    alpha: (1.0 - _radarController.value).clamp(0.0, 0.35),
+                                    alpha: (1.0 - _radarController.value)
+                                        .clamp(0.0, 0.35),
                                   ),
                                 ),
                               ),
                             );
                           },
                         ),
-                        const Icon(Icons.location_on, color: primaryColor, size: 20),
+                        const Icon(Icons.location_on,
+                            color: primaryColor, size: 20),
                       ],
                     ),
                     const SizedBox(width: 14),

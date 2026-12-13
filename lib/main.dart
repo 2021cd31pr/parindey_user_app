@@ -9,6 +9,7 @@ import 'screens/login_screen.dart';
 import 'screens/signup_profile_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/fcm_service.dart';
+import 'widgets/no_internet_overlay.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +39,9 @@ class ParindeyUserApp extends ConsumerWidget {
             TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           },
         ),
+      ),
+      builder: (context, child) => ConnectivityGate(
+        child: child ?? const SizedBox.shrink(),
       ),
       home: const SplashScreen(),
       routes: {
