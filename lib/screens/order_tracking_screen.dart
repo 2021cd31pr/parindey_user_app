@@ -792,13 +792,17 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(rName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5)),
+                                Text(rName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5), maxLines: 1, overflow: TextOverflow.ellipsis),
                                 const SizedBox(height: 2),
                                 Row(
                                   children: [
-                                    Text(
-                                      '${_formatRupee(total)} • ${order.items?.length ?? 1} item(s) ',
-                                      style: const TextStyle(color: Colors.grey, fontSize: 13),
+                                    Flexible(
+                                      child: Text(
+                                        '${_formatRupee(total)} • ${order.items?.length ?? 1} item(s) ',
+                                        style: const TextStyle(color: Colors.grey, fontSize: 13),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                     Icon(
                                       _showOrderSummaryDetails ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,

@@ -273,75 +273,68 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
   Widget _buildUpsellProgressBanner(PricingQuoteResponse quote) {
     final String? couponMsg = quote.couponUpsellMessage;
-    final String? freeDelMsg = quote.freeDeliveryMessage;
+    final double discount = quote.couponDiscount;
+    final String? appliedCode = quote.appliedCouponCode;
 
-    if (couponMsg == null &&
-        freeDelMsg == null &&
-        quote.amountNeededForNextCoupon <= 0 &&
-        quote.amountNeededForFreeDelivery <= 0) {
-      return const SizedBox.shrink();
-    }
-
-    double progress = 1.0;
-    if (quote.nextCouponMinOrder > 0) {
-      progress = (quote.foodSubtotal / quote.nextCouponMinOrder).clamp(0.0, 1.0);
-    }
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.orange[50],
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.orange[200]!),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.local_offer, color: Color(0xFFfc8019), size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  couponMsg ?? freeDelMsg ?? 'Unlock extra savings on your order!',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
-                ),
-              ),
-            ],
-          ),
-          if (quote.nextCouponMinOrder > 0 && quote.amountNeededForNextCoupon > 0) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: TweenAnimationBuilder<double>(
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.easeOutCubic,
-                tween: Tween<double>(begin: 0, end: progress),
-                builder: (context, value, _) => LinearProgressIndicator(
-                  value: value,
-                  backgroundColor: Colors.orange[100],
-                  color: const Color(0xFFfc8019),
-                  minHeight: 6,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
+    return InkWell(
+      onTap: () => _showCouponsBottomSheet(quote),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF8E7),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.orange[200]!),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Add ₹${quote.amountNeededForNextCoupon.toStringAsFixed(0)} more items',
-                  style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  'Unlock ₹${quote.nextCouponDiscount.toStringAsFixed(0)} OFF (${quote.nextCouponCode ?? "PARINDEY"})',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                const Text('🎉 ', style: TextStyle(fontSize: 18)),
+                Expanded(
+                  child: Text(
+                    discount > 0 && appliedCode != null
+                        ? '$appliedCode Applied • You saved ₹${discount.toStringAsFixed(2)}! 🎉'
+                        : (couponMsg ?? 'Unlock extra savings with coupons!'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
+                  ),
                 ),
               ],
             ),
+            if (quote.nextCouponMinOrder > 0 && quote.amountNeededForNextCoupon > 0) ...[
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: TweenAnimationBuilder<double>(
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOutCubic,
+                  tween: Tween<double>(begin: 0, end: (quote.foodSubtotal / quote.nextCouponMinOrder).clamp(0.0, 1.0)),
+                  builder: (context, value, _) => LinearProgressIndicator(
+                    value: value,
+                    backgroundColor: Colors.orange[100],
+                    color: const Color(0xFFfc8019),
+                    minHeight: 5,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Add ₹${quote.amountNeededForNextCoupon.toStringAsFixed(0)} more food to unlock ₹${quote.nextCouponDiscount.toStringAsFixed(0)} OFF (${quote.nextCouponCode ?? "PARINDEY75"})',
+                      style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  const Icon(Icons.info_outline, size: 14, color: Colors.grey),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1012,42 +1005,30 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         Scaffold(
           backgroundColor: Colors.grey[100],
           appBar: AppBar(
-            title: Text(
-              cartState.restaurantName ?? 'Checkout',
-              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Checkout', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18)),
+                Text(
+                  'Ordering from ${cartState.restaurantName ?? "Restaurant"} • 25-30 mins',
+                  style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.normal),
+                ),
+              ],
             ),
             backgroundColor: Colors.white,
             elevation: 0,
             iconTheme: const IconThemeData(color: Colors.black),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.help_outline, color: Colors.black, size: 22),
+                onPressed: () {},
+              ),
+            ],
           ),
           body: SingleChildScrollView(
             padding: const EdgeInsets.only(bottom: 112),
             child: Column(
               children: [
-                // Restaurant Name Banner
-                Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(16),
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 28),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Ordering from', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                            Text(
-                              cartState.restaurantName ?? 'Restaurant',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.black),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
 
                 // Upsell Progress Banner (or shimmer while first quote loads)
                 if (_isLoadingQuote && _pricingQuote == null)
