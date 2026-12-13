@@ -1029,19 +1029,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             padding: const EdgeInsets.only(bottom: 112),
             child: Column(
               children: [
-
-                // Upsell Progress Banner (or shimmer while first quote loads)
-                if (_isLoadingQuote && _pricingQuote == null)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: ShimmerWidget.rectangular(height: 64),
-                  )
-                else if (_pricingQuote != null)
-                  _buildUpsellProgressBanner(_pricingQuote!),
-
-                if (_pricingQuote != null && !quote.serviceable) _buildServiceabilityWarning(_pricingQuote!),
-
-                // Delivery Address Summary Card
+                // 1. Delivery Address Summary Card (FIRST in Checkout)
                 Builder(
                   builder: (context) {
                     final String displayLabel = activeAddress != null ? activeAddress.label.toUpperCase() : 'HOME';
@@ -1253,72 +1241,16 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   ),
                 ),
 
-                // Payment Method Card (Online vs COD)
-                Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(16),
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Payment Method', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setState(() => _paymentMethod = 'ONLINE'),
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: _paymentMethod == 'ONLINE' ? Colors.orange[50] : Colors.grey[50],
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.grey[300]!,
-                                    width: _paymentMethod == 'ONLINE' ? 2 : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.payment, color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.grey, size: 20),
-                                    const SizedBox(width: 8),
-                                    Text('Pay Online', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.black87)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setState(() => _paymentMethod = 'COD'),
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: _paymentMethod == 'COD' ? Colors.orange[50] : Colors.grey[50],
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: _paymentMethod == 'COD' ? const Color(0xFFfc8019) : Colors.grey[300]!,
-                                    width: _paymentMethod == 'COD' ? 2 : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.money, color: _paymentMethod == 'COD' ? const Color(0xFFfc8019) : Colors.grey, size: 20),
-                                    const SizedBox(width: 8),
-                                    Text('Cash on Delivery', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: _paymentMethod == 'COD' ? const Color(0xFFfc8019) : Colors.black87)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                // 3. Upsell Progress Banner / Coupon Banner
+                if (_isLoadingQuote && _pricingQuote == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: ShimmerWidget.rectangular(height: 64),
+                  )
+                else if (_pricingQuote != null)
+                  _buildUpsellProgressBanner(_pricingQuote!),
+
+                if (_pricingQuote != null && !quote.serviceable) _buildServiceabilityWarning(_pricingQuote!),
 
                 // Coupons & Offers Card
                 Container(
