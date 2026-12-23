@@ -121,7 +121,7 @@ class _DishCustomizationBottomSheetState extends ConsumerState<DishCustomization
           ),
           const Divider(),
 
-          Expanded(
+          Flexible(
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,7 +174,7 @@ class _DishCustomizationBottomSheetState extends ConsumerState<DishCustomization
                         ),
                       );
                     }),
-                    const Divider(height: 24),
+                    if (widget.dish.addons.isNotEmpty) const Divider(height: 24),
                   ],
 
                   // 2. Add-ons Selection (Multi Choice Checkbox)
