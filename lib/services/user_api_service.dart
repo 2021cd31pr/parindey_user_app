@@ -1295,4 +1295,23 @@ class UserApiService {
       throw UserApiException('Razorpay payment refresh failed: $e');
     }
   }
+
+  /// POST /api/v1/customer/orders/{orderId}/cancel
+  Future<void> cancelOrder(String orderId) async {
+    final List<String> endpoints = [
+      '$baseUrl/api/v1/customer/orders/$orderId/cancel',
+      '$baseUrl/api/v1/customer/orders/$orderId',
+    ];
+
+    for (final endpoint in endpoints) {
+      try {
+        final url = Uri.parse(endpoint);
+        final headers = await _getHeaders(requireAuth: true);
+        final response = await http.post(url, headers: headers).timeout(timeoutDuration);
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          return;
+        }
+      } catch (_) {}
+    }
+  }
 }

@@ -660,7 +660,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 setDialogState(() {
                   isConfirmed = true;
                 });
-                Future.delayed(const Duration(milliseconds: 1200), () {
+
+                // Clear Cart & Set Active Order AFTER 6s Countdown Completes!
+                ref.read(activeOrderProvider.notifier).setActiveOrder(order);
+                ref.read(cartProvider.notifier).clearCart();
+
+                Future.delayed(const Duration(milliseconds: 1000), () {
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                   goTracking();
                 });
@@ -681,25 +686,25 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         alignment: Alignment.center,
                         children: [
                           SizedBox(
-                            width: 84,
-                            height: 84,
+                            width: 90,
+                            height: 90,
                             child: CircularProgressIndicator(
-                              value: cancelSeconds / 6.0,
-                              strokeWidth: 6,
+                              value: (7 - cancelSeconds) / 6.0,
+                              strokeWidth: 7,
                               color: const Color(0xFFfc8019),
                               backgroundColor: Colors.orange[100],
                             ),
                           ),
                           Text(
                             '${cancelSeconds}s',
-                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFfc8019)),
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFFfc8019)),
                           ),
                         ],
                       ),
                       const SizedBox(height: 20),
                       const Text(
-                        'ORDER PLACED! ⌛',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black87),
+                        'PLACING YOUR ORDER... ⌛',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black87),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -717,23 +722,31 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       // Cancel Order Button
                       SizedBox(
                         width: double.infinity,
-                        height: 46,
+                        height: 48,
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.red,
                             side: const BorderSide(color: Colors.red, width: 1.5),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
-                          icon: const Icon(Icons.cancel_outlined, size: 18),
+                          icon: const Icon(Icons.cancel_outlined, size: 20),
                           label: Text('CANCEL ORDER (${cancelSeconds}s)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                          onPressed: () {
+                          onPressed: () async {
                             cancelTimer?.cancel();
                             setDialogState(() => isCancelled = true);
+
+                            try {
+                              final api = ref.read(userApiServiceProvider);
+                              await api.cancelOrder(order.id);
+                            } catch (_) {}
 
                             if (dialogContext.mounted) Navigator.pop(dialogContext);
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Order cancelled successfully'), backgroundColor: Colors.red),
+                                const SnackBar(
+                                  content: Text('Order cancelled successfully. Items remain in your cart.'),
+                                  backgroundColor: Colors.red,
+                                ),
                               );
                             }
                           },
@@ -755,7 +768,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black87),
                       ),
                       const SizedBox(height: 6),
-                      const Text('Redirecting to live tracking...', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                      const Text('Opening live order tracking...', style: TextStyle(color: Colors.grey, fontSize: 13)),
                     ],
                   ],
                 ),

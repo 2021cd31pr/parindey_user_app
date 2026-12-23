@@ -143,7 +143,7 @@ class OrderRequest {
       'latitude': lat,
       'longitude': lng,
       'deliveryLocation': {'lat': lat, 'lng': lng},
-      'paymentMethod': paymentMethod,
+      'paymentMethod': (paymentMethod == 'COD' || paymentMethod == 'CASH') ? 'CASH_ON_DELIVERY' : paymentMethod,
       'totalAmount': totalAmount,
       'items': items.map((item) => item.toOrderItemJson()).toList(),
       if (couponCode != null && couponCode!.isNotEmpty) 'couponCode': couponCode,
