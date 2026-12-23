@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../theme/app_colors.dart';
 
 class SwiggyVoiceSearchModal extends StatefulWidget {
   const SwiggyVoiceSearchModal({super.key});
@@ -123,7 +124,7 @@ class _SwiggyVoiceSearchModalState extends State<SwiggyVoiceSearchModal> with Si
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFFfc8019);
+    const primaryColor = AppColors.royalNavy;
 
     return BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
@@ -143,8 +144,8 @@ class _SwiggyVoiceSearchModalState extends State<SwiggyVoiceSearchModal> with Si
                   children: [
                     const Expanded(
                       child: Text(
-                        'Swiggy Voice Search 🎙️',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                        'Voice Search 🎙️',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.midnightSlate),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -226,9 +227,9 @@ class _SwiggyVoiceSearchModalState extends State<SwiggyVoiceSearchModal> with Si
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: Colors.orange[50],
+                      color: AppColors.lightBlueTint,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.orange[200]!),
+                      border: Border.all(color: AppColors.borderBlueTint),
                     ),
                     child: Text(
                       '"$_spokenText"',

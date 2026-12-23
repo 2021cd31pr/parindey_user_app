@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/dish_model.dart';
 import '../providers/app_providers.dart';
+import '../theme/app_colors.dart';
 import '../widgets/dish_details_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
 
@@ -230,15 +231,19 @@ class _RecommendedFeedScreenState extends ConsumerState<RecommendedFeedScreen> {
                                       _buildVegIndicator(dish.isVeg),
                                       if (dish.reason != null && dish.reason!.isNotEmpty) ...[
                                         const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: Colors.orange[50],
-                                            borderRadius: BorderRadius.circular(4),
-                                          ),
-                                          child: Text(
-                                            dish.reason!,
-                                            style: const TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 10),
+                                        Flexible(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.lightBlueTint,
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              dish.reason!,
+                                              style: const TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold, fontSize: 10),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
                                         ),
                                       ],

@@ -418,7 +418,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     const themeColor = AppColors.royalNavy;
-    final heroHeight = MediaQuery.of(context).size.height * 0.22;
+    final heroHeight = MediaQuery.of(context).size.height * 0.24;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -430,7 +430,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             Stack(
               children: [
                 Container(
-                  height: heroHeight < 160 ? 160 : heroHeight,
+                  height: heroHeight < 180 ? 180 : heroHeight,
                   width: double.infinity,
                   decoration: const BoxDecoration(
                     image: DecorationImage(
@@ -440,7 +440,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
                 Container(
-                  height: heroHeight < 160 ? 160 : heroHeight,
+                  height: heroHeight < 180 ? 180 : heroHeight,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -754,30 +754,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                               ],
                             ),
-
-                            if (_masterOtpEnabled) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.orange[50],
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: Colors.orange[200]!),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.info_outline, color: Color(0xFFe65100), size: 18),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        'Master OTP active: Use 123456 or 000000',
-                                        style: TextStyle(color: Color(0xFFe65100), fontWeight: FontWeight.bold, fontSize: 12),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
 
                             const SizedBox(height: 20),
 
