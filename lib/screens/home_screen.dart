@@ -98,7 +98,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _fetchHomeRecommendations({bool forceRefresh = false}) async {
     if (_isLoadingRecommendations && !forceRefresh) return;
     final int requestToken = ++_recommendationRequestToken;
-    setState(() => _isLoadingRecommendations = true);
+    if (mounted) setState(() => _isLoadingRecommendations = true);
 
     try {
       final api = ref.read(userApiServiceProvider);
@@ -107,20 +107,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final savedAddresses = ref.read(savedAddressesProvider);
       final activeAddress = selectedAddress ?? (savedAddresses.isNotEmpty ? savedAddresses.first : null);
 
-      final double? targetLat = gpsNearbyRestaurants != null
-          ? _userGpsPos?.latitude
-          : activeAddress?.latitude;
-      final double? targetLng = gpsNearbyRestaurants != null
-          ? _userGpsPos?.longitude
-          : activeAddress?.longitude;
+      final double targetLat = activeAddress?.latitude ?? _userGpsPos?.latitude ?? 22.7196;
+      final double targetLng = activeAddress?.longitude ?? _userGpsPos?.longitude ?? 75.8577;
 
-      final recs = await api.getHomeRecommendations(
+      var recs = await api.getHomeRecommendations(
         cityId: selectedCity?.id,
         latitude: targetLat,
         longitude: targetLng,
         addressId: activeAddress?.id,
         radiusInKm: 15.0,
       );
+
+      if (recs.recommendedForYou.isEmpty && recs.trendingNearYou.isEmpty) {
+        final fallbackDishes = await api.getRecommendedDishesPaginated(
+          cityId: selectedCity?.id,
+          latitude: targetLat,
+          longitude: targetLng,
+          addressId: activeAddress?.id,
+          page: 0,
+          size: 20,
+        );
+
+        if (fallbackDishes.isNotEmpty) {
+          recs = HomeRecommendationResponse(
+            mealSlot: recs.mealSlot ?? 'TODAY',
+            greeting: recs.greeting ?? 'Recommended For You',
+            personalized: recs.personalized,
+            serviceAvailable: recs.serviceAvailable,
+            comingSoon: recs.comingSoon,
+            statusMessage: recs.statusMessage,
+            orderAgain: recs.orderAgain,
+            recommendedForYou: fallbackDishes,
+            trendingNearYou: recs.trendingNearYou,
+            greatDeals: recs.greatDeals,
+          );
+        }
+      }
 
       if (mounted && requestToken == _recommendationRequestToken) {
         setState(() {

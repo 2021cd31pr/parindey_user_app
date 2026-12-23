@@ -633,14 +633,14 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   }
 
   void _showSwiggyOrderSuccessAnimation(OrderResponse order) {
-    final int estimatedMins = order.prepTimeMinutes > 0
-        ? order.prepTimeMinutes
-        : (order.remainingPrepSeconds > 0 ? (order.remainingPrepSeconds / 60).ceil() : 30);
+    int cancelSeconds = 6;
+    Timer? cancelTimer;
+    bool isCancelled = false;
+    bool isConfirmed = false;
 
-    bool navigated = false;
     void goTracking() {
-      if (navigated || !mounted) return;
-      navigated = true;
+      cancelTimer?.cancel();
+      if (!mounted) return;
       _navigateToTracking(order);
     }
 
@@ -648,142 +648,252 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-          child: Dialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            backgroundColor: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 10)),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TweenAnimationBuilder<double>(
-                    duration: const Duration(milliseconds: 550),
-                    curve: Curves.elasticOut,
-                    tween: Tween<double>(begin: 0.35, end: 1.0),
-                    builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF60b246).withValues(alpha: 0.14),
-                        shape: BoxShape.circle,
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            cancelTimer ??= Timer.periodic(const Duration(seconds: 1), (timer) {
+              if (cancelSeconds > 1) {
+                setDialogState(() {
+                  cancelSeconds--;
+                });
+              } else {
+                timer.cancel();
+                setDialogState(() {
+                  isConfirmed = true;
+                });
+                Future.delayed(const Duration(milliseconds: 1200), () {
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  goTracking();
+                });
+              }
+            });
+
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              backgroundColor: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!isConfirmed && !isCancelled) ...[
+                      // Zomato-Style 6-Second Countdown Ring
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SizedBox(
+                            width: 84,
+                            height: 84,
+                            child: CircularProgressIndicator(
+                              value: cancelSeconds / 6.0,
+                              strokeWidth: 6,
+                              color: const Color(0xFFfc8019),
+                              backgroundColor: Colors.orange[100],
+                            ),
+                          ),
+                          Text(
+                            '${cancelSeconds}s',
+                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFfc8019)),
+                          ),
+                        ],
                       ),
-                      child: const Icon(Icons.check_circle_rounded, size: 68, color: Color(0xFF60b246)),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'ORDER PLACED!',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Order #${order.id.length > 8 ? order.id.substring(0, 8).toUpperCase() : order.id.toUpperCase()}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFfc8019), fontSize: 15),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Sent to restaurant partner.\nEstimated delivery in ~$estimatedMins mins.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.grey, fontSize: 13),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF60b246),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'ORDER PLACED! ⌛',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black87),
                       ),
-                      onPressed: goTracking,
-                      icon: const Icon(Icons.navigation_rounded, color: Colors.white, size: 18),
-                      label: const Text(
-                        'TRACK ORDER LIVE',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Order #${order.id.length > 8 ? order.id.substring(0, 8).toUpperCase() : order.id.toUpperCase()}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFfc8019), fontSize: 14),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Sending order to restaurant partner...\nYou can cancel within 6 seconds if placed by mistake.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey, fontSize: 12.5, height: 1.4),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Cancel Order Button
                       SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(color: Color(0xFFfc8019), strokeWidth: 2),
+                        width: double.infinity,
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.red,
+                            side: const BorderSide(color: Colors.red, width: 1.5),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          icon: const Icon(Icons.cancel_outlined, size: 18),
+                          label: Text('CANCEL ORDER (${cancelSeconds}s)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          onPressed: () {
+                            cancelTimer?.cancel();
+                            setDialogState(() => isCancelled = true);
+
+                            if (dialogContext.mounted) Navigator.pop(dialogContext);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Order cancelled successfully'), backgroundColor: Colors.red),
+                              );
+                            }
+                          },
+                        ),
                       ),
-                      SizedBox(width: 8),
-                      Text('Opening live tracker...', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                    ] else ...[
+                      // Confirmed Success State
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF60b246).withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.check_circle_rounded, size: 68, color: Color(0xFF60b246)),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'ORDER CONFIRMED! 🎉',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.black87),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text('Redirecting to live tracking...', style: TextStyle(color: Colors.grey, fontSize: 13)),
                     ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
-
-    _successRedirectTimer = Timer(const Duration(milliseconds: 1600), goTracking);
   }
 
   void _showPaymentMethodPicker() {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Container(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Select Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Select Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.grey),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 1),
+                  const SizedBox(height: 16),
+
+                  // Option 1: Razorpay
+                  InkWell(
+                    onTap: () {
+                      setState(() => _paymentMethod = 'ONLINE');
+                      setModalState(() {});
+                      Navigator.pop(ctx);
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: _paymentMethod == 'ONLINE' ? const Color(0xFFFFF3E0) : Colors.grey[50],
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.grey[200]!,
+                          width: _paymentMethod == 'ONLINE' ? 2 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(10)),
+                            child: const Icon(Icons.credit_card, color: Color(0xFFfc8019), size: 22),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                Text('Razorpay Prepaid (UPI, Cards, NetBanking)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
+                                SizedBox(height: 2),
+                                Text('Instant confirmation • Google Pay, PhonePe, Cards', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            _paymentMethod == 'ONLINE' ? Icons.check_circle : Icons.circle_outlined,
+                            color: _paymentMethod == 'ONLINE' ? const Color(0xFFfc8019) : Colors.grey[400],
+                            size: 22,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Option 2: Cash on Delivery
+                  InkWell(
+                    onTap: () {
+                      setState(() => _paymentMethod = 'COD');
+                      setModalState(() {});
+                      Navigator.pop(ctx);
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: _paymentMethod == 'COD' ? Colors.green[50] : Colors.grey[50],
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: _paymentMethod == 'COD' ? const Color(0xFF60b246) : Colors.grey[200]!,
+                          width: _paymentMethod == 'COD' ? 2 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(10)),
+                            child: const Icon(Icons.money, color: Color(0xFF60b246), size: 22),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                Text('Cash on Delivery (COD)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
+                                SizedBox(height: 2),
+                                Text('Pay via Cash or UPI on delivery', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            _paymentMethod == 'COD' ? Icons.check_circle : Icons.circle_outlined,
+                            color: _paymentMethod == 'COD' ? const Color(0xFF60b246) : Colors.grey[400],
+                            size: 22,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                 ],
               ),
-              const Divider(),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(8)),
-                  child: const Icon(Icons.payment, color: Color(0xFFfc8019)),
-                ),
-                title: const Text('Razorpay Prepaid (UPI, Cards, NetBanking)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                trailing: _paymentMethod == 'ONLINE' ? const Icon(Icons.check_circle, color: Color(0xFFfc8019)) : null,
-                onTap: () {
-                  setState(() => _paymentMethod = 'ONLINE');
-                  Navigator.pop(ctx);
-                },
-              ),
-              const Divider(),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(8)),
-                  child: const Icon(Icons.money, color: Color(0xFF60b246)),
-                ),
-                title: const Text('Cash on Delivery (COD)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                trailing: _paymentMethod == 'COD' ? const Icon(Icons.check_circle, color: Color(0xFF60b246)) : null,
-                onTap: () {
-                  setState(() => _paymentMethod = 'COD');
-                  Navigator.pop(ctx);
-                },
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
