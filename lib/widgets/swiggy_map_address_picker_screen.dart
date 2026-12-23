@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/saved_address_model.dart';
 import '../providers/app_providers.dart';
+import '../theme/app_colors.dart';
 
 class SwiggyMapAddressPickerScreen extends ConsumerStatefulWidget {
   const SwiggyMapAddressPickerScreen({super.key});
@@ -313,7 +314,7 @@ class _SwiggyMapAddressPickerScreenState extends ConsumerState<SwiggyMapAddressP
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFFfc8019);
+    const primaryColor = AppColors.royalNavy;
 
     return Scaffold(
       appBar: AppBar(

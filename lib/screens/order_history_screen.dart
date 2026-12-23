@@ -6,6 +6,7 @@ import '../models/dish_model.dart';
 import '../models/order_model.dart';
 import '../models/restaurant_model.dart';
 import '../providers/app_providers.dart';
+import '../theme/app_colors.dart';
 import 'cart_screen.dart';
 import 'order_tracking_screen.dart';
 
@@ -169,8 +170,8 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
 
   Widget _buildStatusBadge(String status) {
     final s = status.toUpperCase();
-    Color bg = const Color(0xFFFFF3E0);
-    Color text = const Color(0xFFE65100);
+    Color bg = AppColors.lightBlueTint;
+    Color text = AppColors.royalNavy;
     String label = status.replaceAll('_', ' ');
 
     if (s == 'DELIVERED') {
@@ -182,24 +183,24 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
       text = const Color(0xFFC62828);
       label = 'Cancelled';
     } else if (s == 'OUT_FOR_DELIVERY') {
-      bg = const Color(0xFFE3F2FD);
-      text = const Color(0xFF1565C0);
+      bg = AppColors.lightBlueTint;
+      text = AppColors.royalBlue;
       label = 'Out for Delivery';
     } else if (s == 'ARRIVED_AT_CUSTOMER') {
       bg = const Color(0xFFE8F5E9);
       text = const Color(0xFF2E7D32);
       label = 'Rider Arrived';
     } else if (s == 'READY_FOR_PICKUP') {
-      bg = const Color(0xFFFFF8E1);
-      text = const Color(0xFFEF6C00);
+      bg = AppColors.lightAmberTint;
+      text = AppColors.midnightSlate;
       label = 'Ready for Pickup';
     } else if (s == 'PREPARING' || s == 'CONFIRMED') {
-      bg = const Color(0xFFFFF3E0);
-      text = const Color(0xFFE65100);
+      bg = AppColors.lightAmberTint;
+      text = AppColors.midnightSlate;
       label = s == 'PREPARING' ? 'Cooking' : 'Confirmed';
     } else if (s == 'PLACED') {
-      bg = const Color(0xFFF3E5F5);
-      text = const Color(0xFF6A1B9A);
+      bg = AppColors.lightBlueTint;
+      text = AppColors.royalNavy;
       label = 'Placed';
     }
 
@@ -584,23 +585,23 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
+              color: AppColors.lightAmberTint,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFFFCC80)),
+              border: Border.all(color: AppColors.borderAmberTint),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFFE65100)),
+                    Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.royalNavy),
                     SizedBox(width: 6),
                     Text(
                       'Delivery Handover OTP',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFFE65100),
+                        color: AppColors.royalNavy,
                       ),
                     ),
                   ],
@@ -610,7 +611,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0xFFfc8019)),
+                    border: Border.all(color: AppColors.royalNavy),
                   ),
                   child: Text(
                     order.deliveryOtp!,
@@ -618,7 +619,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 2,
-                      color: Color(0xFFE65100),
+                      color: AppColors.royalNavy,
                     ),
                   ),
                 ),
@@ -666,7 +667,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Icon(Icons.delivery_dining_rounded, size: 16, color: Color(0xFFfc8019)),
+              const Icon(Icons.delivery_dining_rounded, size: 16, color: AppColors.royalNavy),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -734,14 +735,14 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFfc8019),
+                    color: AppColors.royalNavy,
                   ),
                 ),
                 const SizedBox(width: 2),
                 Icon(
                   isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
                   size: 16,
-                  color: const Color(0xFFfc8019),
+                  color: AppColors.royalNavy,
                 ),
               ],
             ),
@@ -995,8 +996,8 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                               children: [
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFFfc8019),
-                                    side: const BorderSide(color: Color(0xFFfc8019)),
+                                    foregroundColor: AppColors.royalNavy,
+                                    side: const BorderSide(color: AppColors.royalNavy),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(8),
                                     ),

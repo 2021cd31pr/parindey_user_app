@@ -1781,15 +1781,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                     ],
                   ),
-                  if (restaurant.description != null && restaurant.description!.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      restaurant.description!,
-                      style: const TextStyle(color: Colors.black54, fontSize: 12),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
                   const SizedBox(height: 12),
                 ],
               ),

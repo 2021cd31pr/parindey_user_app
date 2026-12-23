@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/dish_model.dart';
 import '../models/restaurant_model.dart';
 import '../providers/app_providers.dart';
+import '../theme/app_colors.dart';
 import 'dish_customization_bottom_sheet.dart';
 
 class DishDetailsBottomSheet extends ConsumerStatefulWidget {
@@ -284,18 +285,18 @@ class _DishDetailsBottomSheetState extends ConsumerState<DishDetailsBottomSheet>
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Colors.orange[50],
+                          color: AppColors.lightBlueTint,
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.orange[200]!),
+                          border: Border.all(color: AppColors.borderBlueTint),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.storefront, size: 14, color: Color(0xFFfc8019)),
+                            const Icon(Icons.storefront, size: 14, color: AppColors.royalNavy),
                             const SizedBox(width: 4),
                             Text(
                               'By $rName',
                               style: const TextStyle(
-                                color: Color(0xFFe65100),
+                                color: AppColors.royalNavy,
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),

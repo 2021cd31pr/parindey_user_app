@@ -1216,8 +1216,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         : '${_nameController.text.isEmpty ? 'User' : _nameController.text} • +91 ${_phoneController.text.isEmpty ? '...' : _phoneController.text}';
 
                     IconData labelIcon = Icons.home_filled;
-                    Color badgeBg = const Color(0xFFFFF3E0);
-                    Color iconColor = const Color(0xFFfc8019);
+                    Color badgeBg = AppColors.lightBlueTint;
+                    Color iconColor = AppColors.royalNavy;
 
                     if (activeAddress != null) {
                       if (activeAddress.label.toUpperCase() == 'WORK') {
@@ -1276,7 +1276,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                   await SwiggyAddressModal.showSelectionSheet(context, ref);
                                   _fetchPricingQuote();
                                 },
-                                child: const Text('CHANGE', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
+                                child: const Text('CHANGE', style: TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold, fontSize: 13)),
                               ),
                             ],
                           ),
@@ -1298,7 +1298,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                     style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.w500),
                                   ),
                                 ),
-                                const Icon(Icons.edit_outlined, size: 16, color: Color(0xFFfc8019)),
+                                const Icon(Icons.edit_outlined, size: 16, color: AppColors.royalNavy),
                               ],
                             ),
                           ),
@@ -1362,7 +1362,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                       const SizedBox(height: 2),
                                       Text(
                                         'Option: ${item.variantName}',
-                                        style: const TextStyle(color: Color(0xFFfc8019), fontSize: 11, fontWeight: FontWeight.bold),
+                                        style: const TextStyle(color: AppColors.royalNavy, fontSize: 11, fontWeight: FontWeight.bold),
                                       ),
                                     ],
                                     if (item.addonNames.isNotEmpty) ...[
@@ -1705,10 +1705,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                           children: [
                             Text(
                               _paymentMethod == 'ONLINE' ? 'RAZORPAY PREPAID' : 'CASH ON DELIVERY',
-                              style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold),
+                              style: const TextStyle(fontSize: 11, color: AppColors.royalNavy, fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(width: 2),
-                            const Icon(Icons.arrow_drop_down, size: 16, color: Color(0xFFfc8019)),
+                            const Icon(Icons.arrow_drop_down, size: 16, color: AppColors.royalNavy),
                           ],
                         ),
                       ],

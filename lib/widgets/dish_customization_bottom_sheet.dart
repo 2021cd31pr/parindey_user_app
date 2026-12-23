@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/dish_model.dart';
 import '../providers/app_providers.dart';
+import '../theme/app_colors.dart';
 
 class DishCustomizationBottomSheet extends ConsumerStatefulWidget {
   final DishModel dish;
@@ -89,7 +90,7 @@ class _DishCustomizationBottomSheetState extends ConsumerState<DishCustomization
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFFfc8019);
+    const primaryColor = AppColors.royalNavy;
 
     return Container(
       constraints: BoxConstraints(

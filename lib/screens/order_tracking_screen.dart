@@ -630,13 +630,13 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
         actions: [
           IconButton(
             icon: _isRefreshing
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFfc8019)))
-                : const Icon(Icons.refresh, color: Color(0xFFfc8019)),
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.royalNavy))
+                : const Icon(Icons.refresh, color: AppColors.royalNavy),
             onPressed: _isRefreshing ? null : () => _fetchLiveOrderFromApi(),
           ),
           TextButton(
             onPressed: () => _callPhone(order.restaurantPhone ?? '9876543210'),
-            child: const Text('Help', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
+            child: const Text('Help', style: TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -669,7 +669,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                             Polyline(
                               points: _routePoints,
                               strokeWidth: 4.0,
-                              color: const Color(0xFFfc8019),
+                              color: AppColors.royalNavy,
                             ),
                           ],
                         ),
@@ -690,7 +690,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                                   ),
                                   child: Text(rName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10), maxLines: 1, overflow: TextOverflow.ellipsis),
                                 ),
-                                const Icon(Icons.location_pin, color: Color(0xFFfc8019), size: 36),
+                                const Icon(Icons.location_pin, color: AppColors.royalNavy, size: 36),
                               ],
                             ),
                           ),
@@ -722,7 +722,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                       elevation: 3,
                       shape: const CircleBorder(),
                       child: IconButton(
-                        icon: const Icon(Icons.my_location_rounded, color: Color(0xFFfc8019), size: 20),
+                        icon: const Icon(Icons.my_location_rounded, color: AppColors.royalNavy, size: 20),
                         tooltip: 'Recenter Map',
                         onPressed: _fitMapBounds,
                       ),
@@ -784,16 +784,16 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                             child: Container(
                               width: 48,
                               height: 48,
-                              color: Colors.orange[50],
+                              color: AppColors.lightBlueTint,
                               child: order.restaurantImageUrl != null && order.restaurantImageUrl!.isNotEmpty
                                   ? Image.network(
                                       order.restaurantImageUrl!,
                                       width: 48,
                                       height: 48,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const Icon(Icons.restaurant_menu, color: Color(0xFFfc8019), size: 26),
+                                      errorBuilder: (_, __, ___) => const Icon(Icons.restaurant_menu, color: AppColors.royalNavy, size: 26),
                                     )
-                                  : const Icon(Icons.restaurant_menu, color: Color(0xFFfc8019), size: 26),
+                                  : const Icon(Icons.restaurant_menu, color: AppColors.royalNavy, size: 26),
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -816,7 +816,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                                     Icon(
                                       _showOrderSummaryDetails ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
                                       size: 18,
-                                      color: const Color(0xFFfc8019),
+                                      color: AppColors.royalNavy,
                                     ),
                                   ],
                                 ),
@@ -875,7 +875,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                         child: Row(
                           children: [
                             if (!isTerminal) ...[
-                              _buildPulsingDot(const Color(0xFFfc8019)),
+                              _buildPulsingDot(AppColors.royalNavy),
                               const SizedBox(width: 8),
                             ] else ...[
                               Icon(
@@ -899,7 +899,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                       if (!isTerminal)
                         Text(
                           'Est: $etaMinsLow-$etaMinsHigh mins',
-                          style: const TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13),
+                          style: const TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                     ],
                   ),
@@ -981,16 +981,16 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF8E7),
+                  color: AppColors.lightAmberTint,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.orange[200]!),
+                  border: Border.all(color: AppColors.borderAmberTint),
                 ),
                 child: Column(
                   children: [
                     const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.vpn_key_outlined, color: Color(0xFFfc8019), size: 20),
+                        Icon(Icons.vpn_key_outlined, color: AppColors.royalNavy, size: 20),
                         SizedBox(width: 8),
                         Text(
                           'Delivery PIN / OTP',
@@ -1008,7 +1008,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.orange[300]!),
+                            border: Border.all(color: AppColors.borderAmberTint),
                             boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 2, offset: Offset(0, 1))],
                           ),
                           child: Text(
@@ -1072,7 +1072,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.storefront, color: Color(0xFFfc8019), size: 22),
+                      const Icon(Icons.storefront, color: AppColors.royalNavy, size: 22),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -1211,7 +1211,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                 shape: BoxShape.circle,
                 color: isCompleted
                     ? const Color(0xFF60b246)
-                    : (isActive ? const Color(0xFFfc8019) : Colors.grey[300]),
+                    : (isActive ? AppColors.royalNavy : Colors.grey[300]),
               ),
               child: isCompleted ? const Icon(Icons.check, size: 12, color: Colors.white) : null,
             ),

@@ -568,13 +568,13 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFfc8019),
-                      side: const BorderSide(color: Color(0xFFfc8019)),
+                      foregroundColor: AppColors.royalNavy,
+                      side: const BorderSide(color: AppColors.royalNavy),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     ),
-                    icon: const Text('EDIT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFfc8019))),
-                    label: const Icon(Icons.edit_outlined, size: 14, color: Color(0xFFfc8019)),
+                    icon: const Text('EDIT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.royalNavy)),
+                    label: const Icon(Icons.edit_outlined, size: 14, color: AppColors.royalNavy),
                     onPressed: () => _showEditProfileBottomSheet(context, ref, authState),
                   ),
                 ],
@@ -611,10 +611,10 @@ class ProfileScreen extends ConsumerWidget {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.orange[50],
+                            color: AppColors.lightBlueTint,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.home_outlined, color: Color(0xFFfc8019), size: 22),
+                          child: const Icon(Icons.home_outlined, color: AppColors.royalNavy, size: 22),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -631,8 +631,8 @@ class ProfileScreen extends ConsumerWidget {
                           onTap: () => SwiggyAddressModal.showSelectionSheet(context, ref),
                           child: Row(
                             children: const [
-                              Text('MANAGE ', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
-                              Icon(Icons.arrow_forward, size: 14, color: Color(0xFFfc8019)),
+                              Text('MANAGE ', style: TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold, fontSize: 13)),
+                              Icon(Icons.arrow_forward, size: 14, color: AppColors.royalNavy),
                             ],
                           ),
                         ),
@@ -656,8 +656,8 @@ class ProfileScreen extends ConsumerWidget {
                   ListTile(
                     leading: Container(
                       padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(color: Colors.orange[50], shape: BoxShape.circle),
-                      child: const Icon(Icons.shopping_bag_outlined, color: Color(0xFFfc8019), size: 20),
+                      decoration: const BoxDecoration(color: AppColors.lightBlueTint, shape: BoxShape.circle),
+                      child: const Icon(Icons.shopping_bag_outlined, color: AppColors.royalNavy, size: 20),
                     ),
                     title: const Text('Orders', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     subtitle: const Text('Past orders history', style: TextStyle(color: Colors.grey, fontSize: 12)),
