@@ -77,21 +77,21 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   Future<void> _loadCategoriesAndInitialDishes() async {
     final api = ref.read(userApiServiceProvider);
 
-    // 1. Fetch available categories for this restaurant
-    try {
-      final cats = await api.getCustomerRestaurantCategories(widget.restaurantId);
+    // Fetch categories and initial dishes in parallel for maximum speed
+    final categoriesFuture = api.getCustomerRestaurantCategories(widget.restaurantId).then((cats) {
       if (mounted) {
         setState(() {
           _availableCategories = cats;
           _isLoadingCategories = false;
         });
       }
-    } catch (_) {
+    }).catchError((_) {
       if (mounted) setState(() => _isLoadingCategories = false);
-    }
+    });
 
-    // 2. Fetch initial dishes page (page = 0, size = 15)
-    await _fetchDishes(page: 0, reset: true);
+    final dishesFuture = _fetchDishes(page: 0, reset: true);
+
+    await Future.wait([categoriesFuture, dishesFuture]);
   }
 
   Future<void> _fetchDishes({required int page, bool reset = false}) async {
