@@ -1314,4 +1314,27 @@ class UserApiService {
       } catch (_) {}
     }
   }
+
+  /// GET /api/v1/customer/about-us
+  Future<Map<String, String>> getAboutUs() async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/customer/about-us');
+      final headers = await _getHeaders();
+      final response = await _get(url, headers: headers);
+      final responseData = _handleResponse(response);
+
+      if (responseData is Map<String, dynamic>) {
+        final title = responseData['title']?.toString() ?? responseData['name']?.toString() ?? 'About Us';
+        final body = responseData['body']?.toString() ??
+            responseData['content']?.toString() ??
+            responseData['description']?.toString() ??
+            '';
+        return {'title': title, 'body': body};
+      }
+      return {'title': 'About Us', 'body': responseData?.toString() ?? ''};
+    } catch (e) {
+      if (e is UserApiException) rethrow;
+      throw UserApiException('Failed to fetch About Us information');
+    }
+  }
 }

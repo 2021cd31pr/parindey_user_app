@@ -284,9 +284,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFF8E7),
+          color: AppColors.lightAmberTint,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.orange[200]!),
+          border: Border.all(color: AppColors.borderAmberTint),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,8 +314,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   tween: Tween<double>(begin: 0, end: (quote.foodSubtotal / quote.nextCouponMinOrder).clamp(0.0, 1.0)),
                   builder: (context, value, _) => LinearProgressIndicator(
                     value: value,
-                    backgroundColor: Colors.orange[100],
-                    color: const Color(0xFFfc8019),
+                    backgroundColor: AppColors.lightAmberTint,
+                    color: AppColors.royalNavy,
                     minHeight: 5,
                   ),
                 ),
@@ -485,7 +485,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                               border: Border.all(
                                 color: isApplied
                                     ? const Color(0xFF60b246)
-                                    : (coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey[300]!),
+                                    : (coupon.unlocked ? AppColors.royalNavy : Colors.grey[300]!),
                                 width: isApplied ? 2.0 : 1.0,
                               ),
                             ),
@@ -495,12 +495,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: coupon.unlocked ? Colors.orange[50] : Colors.grey[200],
+                                    color: coupon.unlocked ? AppColors.lightBlueTint : Colors.grey[200],
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Icon(
                                     coupon.unlocked ? Icons.local_offer : Icons.lock_outline,
-                                    color: coupon.unlocked ? const Color(0xFFfc8019) : Colors.grey,
+                                    color: coupon.unlocked ? AppColors.royalNavy : Colors.grey,
                                     size: 22,
                                   ),
                                 ),

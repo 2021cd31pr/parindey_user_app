@@ -8,6 +8,8 @@ import '../services/location_service.dart';
 import '../services/storage_service.dart';
 import '../services/fcm_service.dart';
 import '../widgets/swiggy_address_modal.dart';
+import '../theme/app_colors.dart';
+import 'about_us_screen.dart';
 import 'help_support_screen.dart';
 import 'order_history_screen.dart';
 
@@ -688,6 +690,20 @@ class ProfileScreen extends ConsumerWidget {
                     trailing: const Icon(Icons.chevron_right, color: Colors.grey),
                     onTap: () {
                       Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpSupportScreen()));
+                    },
+                  ),
+                  const Divider(height: 1, indent: 64),
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: AppColors.lightBlueTint, shape: BoxShape.circle),
+                      child: Icon(Icons.info_outline_rounded, color: AppColors.royalNavy, size: 20),
+                    ),
+                    title: const Text('About Us', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    subtitle: const Text('Our story, mission & app details', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                    onTap: () {
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutUsScreen()));
                     },
                   ),
                 ],

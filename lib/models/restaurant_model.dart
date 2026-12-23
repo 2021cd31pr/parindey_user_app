@@ -107,6 +107,15 @@ class RestaurantModel {
       discLabel = '${discPct.toStringAsFixed(discPct % 1 == 0 ? 0 : 1)}% OFF';
     }
 
+    String? licNo = json['foodLicenseNumber']?.toString() ??
+        json['fssaiLicenseNumber']?.toString() ??
+        json['fssaiNumber']?.toString() ??
+        json['licenseNumber']?.toString() ??
+        json['fssai']?.toString();
+    if (licNo == 'null' || (licNo != null && licNo.trim().isEmpty)) {
+      licNo = null;
+    }
+
     return RestaurantModel(
       id: json['id']?.toString() ?? json['restaurantId']?.toString() ?? '',
       name: json['name']?.toString() ?? json['restaurantName']?.toString() ?? 'Unnamed Restaurant',
@@ -115,7 +124,7 @@ class RestaurantModel {
       rating: ratingVal,
       costForTwo: costForTwoVal,
       imageUrl: _parseImageUrl(json['imageUrl'] ?? json['image'] ?? json['photo'] ?? json['logo'] ?? json['bannerUrl'] ?? json['bannerImage']),
-      licenseNumber: json['licenseNumber']?.toString() ?? json['fssaiLicenseNumber']?.toString(),
+      licenseNumber: licNo != null ? licNo.trim() : null,
       active: json['active'] as bool? ?? true,
       cuisine: cuisineVal,
       deliveryTime: deliveryTimeVal,
