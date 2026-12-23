@@ -28,10 +28,13 @@ class MenuScreen extends ConsumerStatefulWidget {
   ConsumerState<MenuScreen> createState() => _MenuScreenState();
 }
 
+enum SortOption { relevance, priceLowToHigh, priceHighToLow, rating, vegOnly }
+
 class _MenuScreenState extends ConsumerState<MenuScreen> {
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _menuSearchController = TextEditingController();
   String _menuSearchQuery = '';
+  SortOption _selectedSortOption = SortOption.relevance;
 
   List<CategoryModel> _availableCategories = [];
   CategoryModel? _selectedCategory; // null = "All"
@@ -156,6 +159,70 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
       _selectedCategory = category;
     });
     _fetchDishes(page: 0, reset: true);
+  }
+
+  String _getSortLabel(SortOption option) {
+    switch (option) {
+      case SortOption.priceLowToHigh:
+        return 'Price: Low';
+      case SortOption.priceHighToLow:
+        return 'Price: High';
+      case SortOption.rating:
+        return 'Top Rated';
+      case SortOption.vegOnly:
+        return 'Veg Only';
+      case SortOption.relevance:
+        return 'Sort';
+    }
+  }
+
+  void _showSortModalBottomSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Container(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Sort Food Items By', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                    ],
+                  ),
+                  const Divider(),
+                  _buildSortTile(SortOption.relevance, 'Relevance / Default', Icons.auto_awesome, ctx, setModalState),
+                  _buildSortTile(SortOption.priceLowToHigh, 'Price: Low to High', Icons.arrow_upward, ctx, setModalState),
+                  _buildSortTile(SortOption.priceHighToLow, 'Price: High to Low', Icons.arrow_downward, ctx, setModalState),
+                  _buildSortTile(SortOption.rating, 'Top Rated ⭐', Icons.star_rate_rounded, ctx, setModalState),
+                  _buildSortTile(SortOption.vegOnly, 'Veg Only 🌱', Icons.eco, ctx, setModalState),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSortTile(SortOption option, String title, IconData icon, BuildContext ctx, StateSetter setModalState) {
+    final isSelected = _selectedSortOption == option;
+    return ListTile(
+      leading: Icon(icon, color: isSelected ? const Color(0xFFfc8019) : Colors.grey),
+      title: Text(title, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal, color: isSelected ? const Color(0xFFfc8019) : Colors.black87)),
+      trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFFfc8019)) : null,
+      onTap: () {
+        setState(() => _selectedSortOption = option);
+        setModalState(() {});
+        Navigator.pop(ctx);
+      },
+    );
   }
 
   void _onAddToCart(DishModel dish) {
@@ -469,47 +536,88 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             ),
           ),
 
-          // In-Restaurant Menu Search Bar
+          // In-Restaurant Menu Search Bar & Sort Button
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 4.0),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 2.0),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey[300]!),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 2.0),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.grey[300]!),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.04),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: TextField(
+                        controller: _menuSearchController,
+                        onChanged: (value) {
+                          setState(() {
+                            _menuSearchQuery = value.trim().toLowerCase();
+                          });
+                        },
+                        decoration: InputDecoration(
+                          icon: const Icon(Icons.search, color: Color(0xFFfc8019), size: 22),
+                          hintText: "Search in ${widget.restaurantName}...",
+                          hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
+                          border: InputBorder.none,
+                          suffixIcon: _menuSearchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close, color: Colors.grey, size: 20),
+                                  onPressed: () {
+                                    _menuSearchController.clear();
+                                    setState(() => _menuSearchQuery = '');
+                                  },
+                                )
+                              : null,
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-                child: TextField(
-                  controller: _menuSearchController,
-                  onChanged: (value) {
-                    setState(() {
-                      _menuSearchQuery = value.trim().toLowerCase();
-                    });
-                  },
-                  decoration: InputDecoration(
-                    icon: const Icon(Icons.search, color: Color(0xFFfc8019), size: 22),
-                    hintText: "Search in ${widget.restaurantName}...",
-                    hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
-                    border: InputBorder.none,
-                    suffixIcon: _menuSearchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close, color: Colors.grey, size: 20),
-                            onPressed: () {
-                              _menuSearchController.clear();
-                              setState(() => _menuSearchQuery = '');
-                            },
-                          )
-                        : null,
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  // Sort Button Right Beside Search Box
+                  InkWell(
+                    onTap: () => _showSortModalBottomSheet(context),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _selectedSortOption != SortOption.relevance ? const Color(0xFFFFF3E0) : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _selectedSortOption != SortOption.relevance ? const Color(0xFFfc8019) : Colors.grey[300]!),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.04),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.swap_vert_rounded, color: _selectedSortOption != SortOption.relevance ? const Color(0xFFfc8019) : Colors.black87, size: 20),
+                          const SizedBox(width: 4),
+                          Text(
+                            _getSortLabel(_selectedSortOption),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: _selectedSortOption != SortOption.relevance ? const Color(0xFFfc8019) : Colors.black87,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -645,14 +753,24 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           // 4. Paginated Food Items (Dishes) List
           Builder(
             builder: (context) {
-              final displayedDishes = _menuSearchQuery.isEmpty
-                  ? _dishes
+              var displayedDishes = _menuSearchQuery.isEmpty
+                  ? List<DishModel>.from(_dishes)
                   : _dishes.where((d) {
                       final nameMatch = d.name.toLowerCase().contains(_menuSearchQuery);
                       final catMatch = (d.categoryName ?? '').toLowerCase().contains(_menuSearchQuery);
                       final descMatch = (d.description ?? '').toLowerCase().contains(_menuSearchQuery);
                       return nameMatch || catMatch || descMatch;
                     }).toList();
+
+              if (_selectedSortOption == SortOption.priceLowToHigh) {
+                displayedDishes.sort((a, b) => a.price.compareTo(b.price));
+              } else if (_selectedSortOption == SortOption.priceHighToLow) {
+                displayedDishes.sort((a, b) => b.price.compareTo(a.price));
+              } else if (_selectedSortOption == SortOption.rating) {
+                displayedDishes.sort((a, b) => (b.rating ?? 0.0).compareTo(a.rating ?? 0.0));
+              } else if (_selectedSortOption == SortOption.vegOnly) {
+                displayedDishes = displayedDishes.where((d) => d.isVeg).toList();
+              }
 
               if (_isLoadingDishes) {
                 return SliverList(

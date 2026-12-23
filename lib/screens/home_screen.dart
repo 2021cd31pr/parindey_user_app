@@ -18,6 +18,7 @@ import '../widgets/shimmer_loading.dart';
 import '../services/location_service.dart';
 import '../services/fcm_service.dart';
 import '../widgets/swiggy_voice_search_modal.dart';
+import '../theme/app_colors.dart';
 import '../widgets/dish_customization_bottom_sheet.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -877,7 +878,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.warmCream,
       body: SafeArea(
         child: CustomScrollView(
           controller: _scrollController,

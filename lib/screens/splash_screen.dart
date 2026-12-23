@@ -6,6 +6,7 @@ import '../providers/app_providers.dart';
 import '../services/connectivity_service.dart';
 import '../services/location_service.dart';
 import '../services/storage_service.dart';
+import '../theme/app_colors.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -130,10 +131,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFFfc8019);
+    const primaryColor = AppColors.saffronOrange;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.warmCream,
       body: SafeArea(
         child: Stack(
           children: [

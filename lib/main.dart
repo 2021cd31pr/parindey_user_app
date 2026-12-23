@@ -11,6 +11,8 @@ import 'screens/splash_screen.dart';
 import 'services/fcm_service.dart';
 import 'widgets/no_internet_overlay.dart';
 
+import 'theme/app_colors.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -30,9 +32,20 @@ class ParindeyUserApp extends ConsumerWidget {
       title: 'Parindey Foods',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        primarySwatch: Colors.deepOrange,
-        primaryColor: const Color(0xFFfc8019),
-        scaffoldBackgroundColor: Colors.white,
+        useMaterial3: true,
+        primaryColor: AppColors.saffronOrange,
+        scaffoldBackgroundColor: AppColors.warmCream,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.saffronOrange,
+          primary: AppColors.saffronOrange,
+          secondary: AppColors.warmGold,
+          surface: AppColors.warmCream,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.midnightSlate,
+          elevation: 0,
+        ),
         pageTransitionsTheme: const PageTransitionsTheme(
           builders: {
             TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),

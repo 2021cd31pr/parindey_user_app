@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/order_model.dart';
 import '../providers/app_providers.dart';
+import '../theme/app_colors.dart';
 import '../widgets/shimmer_loading.dart';
 
 class OrderTrackingScreen extends ConsumerStatefulWidget {
@@ -594,7 +595,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     }
 
     return Scaffold(
-      backgroundColor: Colors.grey[100],
+      backgroundColor: AppColors.warmCream,
       appBar: AppBar(
         title: Row(
           children: [

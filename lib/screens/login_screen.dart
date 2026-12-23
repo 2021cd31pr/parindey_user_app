@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/auth_model.dart';
 import '../providers/app_providers.dart';
 import '../services/user_api_service.dart';
+import '../theme/app_colors.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -446,8 +447,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Colors.black.withValues(alpha: 0.3),
-                        themeColor.withValues(alpha: 0.95),
+                        AppColors.royalNavy.withValues(alpha: 0.8),
+                        AppColors.royalNavy,
                       ],
                     ),
                   ),
@@ -460,7 +461,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(10),
+                            width: 64,
+                            height: 64,
                             decoration: const BoxDecoration(
                               color: Colors.white,
                               shape: BoxShape.circle,
@@ -468,11 +470,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3))
                               ],
                             ),
-                            child: const Icon(Icons.restaurant_menu, size: 36, color: themeColor),
+                            child: ClipOval(
+                              child: Image.asset(
+                                'assets/logo.png',
+                                width: 64,
+                                height: 64,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(Icons.restaurant_menu, size: 36, color: themeColor),
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'PARINDEY FOODS',
+                            'PARINDEY',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 24,
