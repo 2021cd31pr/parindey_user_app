@@ -254,14 +254,17 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
       if (_riderLatLng != null) _riderLatLng!,
     ];
     if (points.length < 2) return;
-    try {
-      _mapController.fitCamera(
-        CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(points),
-          padding: const EdgeInsets.all(46.0),
-        ),
-      );
-    } catch (_) {}
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        _mapController.fitCamera(
+          CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints(points),
+            padding: const EdgeInsets.all(46.0),
+          ),
+        );
+      } catch (_) {}
+    });
   }
 
   Future<void> _callPhone(String phone) async {
@@ -655,9 +658,9 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                     ),
                     children: [
                       TileLayer(
-                        urlTemplate: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        subdomains: const ['a', 'b', 'c'],
+                        urlTemplate: 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.parindey.userapp',
+                        maxZoom: 19,
                       ),
                       if (_routePoints.isNotEmpty)
                         PolylineLayer(
