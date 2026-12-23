@@ -29,6 +29,8 @@ class MenuScreen extends ConsumerStatefulWidget {
 
 class _MenuScreenState extends ConsumerState<MenuScreen> {
   final ScrollController _scrollController = ScrollController();
+  final TextEditingController _menuSearchController = TextEditingController();
+  String _menuSearchQuery = '';
 
   List<CategoryModel> _availableCategories = [];
   CategoryModel? _selectedCategory; // null = "All"
@@ -53,6 +55,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
 
   @override
   void dispose() {
+    _menuSearchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -455,6 +458,51 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             ),
           ),
 
+          // In-Restaurant Menu Search Bar
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 4.0),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 2.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.grey[300]!),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: TextField(
+                  controller: _menuSearchController,
+                  onChanged: (value) {
+                    setState(() {
+                      _menuSearchQuery = value.trim().toLowerCase();
+                    });
+                  },
+                  decoration: InputDecoration(
+                    icon: const Icon(Icons.search, color: Color(0xFFfc8019), size: 22),
+                    hintText: "Search in ${widget.restaurantName}...",
+                    hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
+                    border: InputBorder.none,
+                    suffixIcon: _menuSearchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close, color: Colors.grey, size: 20),
+                            onPressed: () {
+                              _menuSearchController.clear();
+                              setState(() => _menuSearchQuery = '');
+                            },
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+
           // 2. Available Categories Horizontal Tab Chips Bar
           SliverToBoxAdapter(
             child: Container(
@@ -584,30 +632,50 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           ),
 
           // 4. Paginated Food Items (Dishes) List
-          if (_isLoadingDishes)
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (_, __) => const DishCardShimmer(),
-                childCount: 4,
-              ),
-            )
-          else if (_dishes.isEmpty)
-            SliverToBoxAdapter(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32.0),
-                  child: Text('No food items available in ${_selectedCategory?.name ?? "All"}'),
-                ),
-              ),
-            )
-          else
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final dish = _dishes[index];
-                  final cartItem = cartState.items[dish.id];
-                  final itemQty = cartItem?.quantity ?? 0;
-                  final dbImageUrl = dish.imageUrl;
+          Builder(
+            builder: (context) {
+              final displayedDishes = _menuSearchQuery.isEmpty
+                  ? _dishes
+                  : _dishes.where((d) {
+                      final nameMatch = d.name.toLowerCase().contains(_menuSearchQuery);
+                      final catMatch = (d.categoryName ?? '').toLowerCase().contains(_menuSearchQuery);
+                      final descMatch = (d.description ?? '').toLowerCase().contains(_menuSearchQuery);
+                      return nameMatch || catMatch || descMatch;
+                    }).toList();
+
+              if (_isLoadingDishes) {
+                return SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (_, __) => const DishCardShimmer(),
+                    childCount: 4,
+                  ),
+                );
+              }
+
+              if (displayedDishes.isEmpty) {
+                return SliverToBoxAdapter(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32.0),
+                      child: Text(
+                        _menuSearchQuery.isNotEmpty
+                            ? 'No items matching "$_menuSearchQuery" in ${widget.restaurantName}'
+                            : 'No food items available in ${_selectedCategory?.name ?? "All"}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.grey, fontSize: 14),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              return SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final dish = displayedDishes[index];
+                    final cartItem = cartState.items[dish.id];
+                    final itemQty = cartItem?.quantity ?? 0;
+                    final dbImageUrl = dish.imageUrl;
 
                   return InkWell(
                     onTap: () {
@@ -799,9 +867,11 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                     ),
                   );
                 },
-                childCount: _dishes.length,
+                childCount: displayedDishes.length,
               ),
-            ),
+            );
+          },
+        ),
 
           // Bottom Pagination Shimmer Cards
           if (_isLoadingMoreDishes)
