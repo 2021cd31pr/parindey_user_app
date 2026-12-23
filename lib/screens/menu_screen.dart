@@ -9,6 +9,7 @@ import '../models/restaurant_model.dart';
 import '../providers/app_providers.dart';
 import '../services/storage_service.dart';
 import '../widgets/floating_active_order_card.dart';
+import '../widgets/dish_customization_bottom_sheet.dart';
 import '../widgets/dish_details_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
 import 'cart_screen.dart';
@@ -158,6 +159,16 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   }
 
   void _onAddToCart(DishModel dish) {
+    if (dish.hasCustomizations) {
+      DishCustomizationBottomSheet.show(
+        context,
+        dish,
+        restaurantId: widget.restaurantId,
+        restaurantName: widget.restaurantName,
+      );
+      return;
+    }
+
     final result = ref.read(cartProvider.notifier).addItem(
           dish,
           widget.restaurantId,

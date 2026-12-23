@@ -308,7 +308,15 @@ class CartNotifier extends StateNotifier<CartState> {
   }
 
   /// Returns AddItemResult.restaurantConflict if user tries to add item from another restaurant.
-  AddItemResult addItem(DishModel dish, String restaurantId, String restaurantName, {bool forceClear = false}) {
+  AddItemResult addItem(
+    DishModel dish,
+    String restaurantId,
+    String restaurantName, {
+    DishVariantModel? selectedVariant,
+    List<DishAddonModel>? selectedAddons,
+    int quantity = 1,
+    bool forceClear = false,
+  }) {
     if (state.restaurantId != null &&
         state.restaurantId != restaurantId &&
         state.items.isNotEmpty &&
@@ -320,19 +328,37 @@ class CartNotifier extends StateNotifier<CartState> {
         ? Map<String, CartItemModel>.from(state.items)
         : <String, CartItemModel>{};
 
-    if (newItems.containsKey(dish.id)) {
-      final existing = newItems[dish.id]!;
-      newItems[dish.id] = existing.copyWith(quantity: existing.quantity + 1);
+    final double baseP = selectedVariant?.effectivePrice ?? dish.price;
+    final double addP = selectedAddons?.fold<double>(0.0, (sum, a) => sum + a.effectivePrice) ?? 0.0;
+    final double finalUnitPrice = baseP + addP;
+
+    final String? vId = selectedVariant?.id;
+    final String? vName = selectedVariant?.name;
+    final List<String> aIds = selectedAddons?.map((a) => a.id).toList() ?? [];
+    final List<String> aNames = selectedAddons?.map((a) => a.name).toList() ?? [];
+
+    final tempItem = CartItemModel(
+      dishId: dish.id,
+      dishName: dish.name,
+      quantity: quantity,
+      unitPrice: finalUnitPrice,
+      isVeg: dish.isVeg,
+      imageUrl: dish.imageUrl,
+      restaurantId: restaurantId,
+      variantId: vId,
+      variantName: vName,
+      addonIds: aIds,
+      addonNames: aNames,
+      addonsPrice: addP,
+    );
+
+    final String key = tempItem.itemKey;
+
+    if (newItems.containsKey(key)) {
+      final existing = newItems[key]!;
+      newItems[key] = existing.copyWith(quantity: existing.quantity + quantity);
     } else {
-      newItems[dish.id] = CartItemModel(
-        dishId: dish.id,
-        dishName: dish.name,
-        quantity: 1,
-        unitPrice: dish.price,
-        isVeg: dish.isVeg,
-        imageUrl: dish.imageUrl,
-        restaurantId: restaurantId,
-      );
+      newItems[key] = tempItem;
     }
 
     state = CartState(
@@ -345,23 +371,23 @@ class CartNotifier extends StateNotifier<CartState> {
     return AddItemResult.added;
   }
 
-  void incrementQuantity(String dishId) {
-    if (!state.items.containsKey(dishId)) return;
+  void incrementQuantity(String itemKey) {
+    if (!state.items.containsKey(itemKey)) return;
     final newItems = Map<String, CartItemModel>.from(state.items);
-    final existing = newItems[dishId]!;
-    newItems[dishId] = existing.copyWith(quantity: existing.quantity + 1);
+    final existing = newItems[itemKey]!;
+    newItems[itemKey] = existing.copyWith(quantity: existing.quantity + 1);
     state = state.copyWith(items: newItems);
     _saveCartToStorage();
   }
 
-  void decrementQuantity(String dishId) {
-    if (!state.items.containsKey(dishId)) return;
+  void decrementQuantity(String itemKey) {
+    if (!state.items.containsKey(itemKey)) return;
     final newItems = Map<String, CartItemModel>.from(state.items);
-    final existing = newItems[dishId]!;
+    final existing = newItems[itemKey]!;
     if (existing.quantity > 1) {
-      newItems[dishId] = existing.copyWith(quantity: existing.quantity - 1);
+      newItems[itemKey] = existing.copyWith(quantity: existing.quantity - 1);
     } else {
-      newItems.remove(dishId);
+      newItems.remove(itemKey);
     }
 
     if (newItems.isEmpty) {

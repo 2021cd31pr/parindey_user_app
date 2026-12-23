@@ -1,10 +1,10 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/dish_model.dart';
 import '../models/restaurant_model.dart';
 import '../providers/app_providers.dart';
+import 'dish_customization_bottom_sheet.dart';
 
 class DishDetailsBottomSheet extends ConsumerStatefulWidget {
   final DishModel dish;
@@ -86,6 +86,17 @@ class _DishDetailsBottomSheetState extends ConsumerState<DishDetailsBottomSheet>
   }
 
   void _onAddToCart(String rId, String rName) {
+    if (widget.dish.hasCustomizations) {
+      Navigator.pop(context);
+      DishCustomizationBottomSheet.show(
+        context,
+        widget.dish,
+        restaurantId: rId,
+        restaurantName: rName,
+      );
+      return;
+    }
+
     for (int i = 0; i < _quantity; i++) {
       final result = ref.read(cartProvider.notifier).addItem(
             widget.dish,

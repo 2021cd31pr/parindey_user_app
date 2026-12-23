@@ -18,6 +18,7 @@ import '../widgets/shimmer_loading.dart';
 import '../services/location_service.dart';
 import '../services/fcm_service.dart';
 import '../widgets/swiggy_voice_search_modal.dart';
+import '../widgets/dish_customization_bottom_sheet.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -704,6 +705,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _onAddToCart(DishModel dish, String restaurantId, String restaurantName) {
+    if (dish.hasCustomizations) {
+      DishCustomizationBottomSheet.show(
+        context,
+        dish,
+        restaurantId: restaurantId,
+        restaurantName: restaurantName,
+      );
+      return;
+    }
     final result = ref.read(cartProvider.notifier).addItem(dish, restaurantId, restaurantName);
     if (result == AddItemResult.restaurantConflict) {
       showDialog(

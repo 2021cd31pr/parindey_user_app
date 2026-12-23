@@ -19,6 +19,9 @@ class OrderItemDetail {
   final int quantity;
   final double unitPrice;
   final double subtotal;
+  final String? variantName;
+  final String? addonNames;
+  final double addonsPrice;
 
   const OrderItemDetail({
     required this.id,
@@ -29,6 +32,9 @@ class OrderItemDetail {
     required this.quantity,
     required this.unitPrice,
     required this.subtotal,
+    this.variantName,
+    this.addonNames,
+    this.addonsPrice = 0.0,
   });
 
   factory OrderItemDetail.fromDynamic(dynamic raw) {
@@ -44,6 +50,18 @@ class OrderItemDetail {
       final vegVal = map.containsKey('isVeg')
           ? map['isVeg'] as bool?
           : (map.containsKey('veg') ? map['veg'] as bool? : null);
+
+      final varName = map['variantName']?.toString() ?? map['variant']?['name']?.toString();
+
+      final addNamesRaw = map['addonNames'] ?? map['addons'];
+      String? addNamesStr;
+      if (addNamesRaw is List) {
+        addNamesStr = addNamesRaw.map((a) => a is Map ? (a['name']?.toString() ?? '') : a.toString()).where((s) => s.isNotEmpty).join(', ');
+      } else if (addNamesRaw != null && addNamesRaw.toString().isNotEmpty) {
+        addNamesStr = addNamesRaw.toString();
+      }
+
+      final addPrice = (map['addonsPrice'] as num?)?.toDouble() ?? 0.0;
 
       return OrderItemDetail(
         id: map['id']?.toString() ?? '',
@@ -64,6 +82,9 @@ class OrderItemDetail {
         quantity: qty,
         unitPrice: unit,
         subtotal: sub,
+        variantName: (varName == 'null' || varName == '') ? null : varName,
+        addonNames: (addNamesStr == 'null' || addNamesStr == '') ? null : addNamesStr,
+        addonsPrice: addPrice,
       );
     }
     return const OrderItemDetail(

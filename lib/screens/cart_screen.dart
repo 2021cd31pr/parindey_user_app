@@ -1234,6 +1234,20 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                         ),
                                       ],
                                     ),
+                                    if (item.variantName != null && item.variantName!.isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Option: ${item.variantName}',
+                                        style: const TextStyle(color: Color(0xFFfc8019), fontSize: 11, fontWeight: FontWeight.bold),
+                                      ),
+                                    ],
+                                    if (item.addonNames.isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Add-ons: ${item.addonNames.join(", ")}',
+                                        style: const TextStyle(color: Colors.black54, fontSize: 11),
+                                      ),
+                                    ],
                                     const SizedBox(height: 2),
                                     Text('₹${item.unitPrice.toStringAsFixed(0)} each', style: const TextStyle(color: Colors.grey, fontSize: 12)),
                                   ],
@@ -1252,7 +1266,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                       padding: EdgeInsets.zero,
                                       icon: const Icon(Icons.remove, size: 16, color: Colors.green),
                                       onPressed: () {
-                                        ref.read(cartProvider.notifier).decrementQuantity(item.dishId);
+                                        ref.read(cartProvider.notifier).decrementQuantity(item.itemKey);
                                         _schedulePricingQuote();
                                       },
                                     ),
@@ -1261,7 +1275,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                       transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
                                       child: Text(
                                         '${item.quantity}',
-                                        key: ValueKey('${item.dishId}-${item.quantity}'),
+                                        key: ValueKey('${item.itemKey}-${item.quantity}'),
                                         style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
                                       ),
                                     ),
@@ -1270,7 +1284,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                       padding: EdgeInsets.zero,
                                       icon: const Icon(Icons.add, size: 16, color: Colors.green),
                                       onPressed: () {
-                                        ref.read(cartProvider.notifier).incrementQuantity(item.dishId);
+                                        ref.read(cartProvider.notifier).incrementQuantity(item.itemKey);
                                         _schedulePricingQuote();
                                       },
                                     ),

@@ -427,6 +427,10 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          if (item.variantName != null && item.variantName!.isNotEmpty)
+                            Text('Option: ${item.variantName}', style: const TextStyle(fontSize: 11, color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
+                          if (item.addonNames != null && item.addonNames!.isNotEmpty)
+                            Text('Add-ons: ${item.addonNames}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
                           Text(
                             '${item.quantity} × ${_formatRupee(item.unitPrice)}',
                             style: const TextStyle(fontSize: 11.5, color: Colors.black54),
