@@ -417,7 +417,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const themeColor = Color(0xFFfc8019);
+    const themeColor = AppColors.royalNavy;
     final heroHeight = MediaQuery.of(context).size.height * 0.22;
 
     return Scaffold(

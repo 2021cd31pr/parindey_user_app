@@ -14,6 +14,7 @@ import '../services/storage_service.dart';
 import '../services/user_api_service.dart';
 import '../widgets/shimmer_loading.dart';
 import '../widgets/swiggy_address_modal.dart';
+import '../theme/app_colors.dart';
 import 'home_screen.dart';
 import 'order_tracking_screen.dart';
 
@@ -1453,8 +1454,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       children: [
                         Container(
                           padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(8)),
-                          child: const Icon(Icons.local_offer, color: Color(0xFFfc8019), size: 20),
+                          decoration: BoxDecoration(color: AppColors.lightBlueTint, borderRadius: const BorderRadius.all(Radius.circular(8))),
+                          child: Icon(Icons.local_offer, color: AppColors.royalNavy, size: 20),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

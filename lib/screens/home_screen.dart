@@ -362,7 +362,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFfc8019),
+                          color: AppColors.royalNavy,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -498,7 +498,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   onTap: onActionTap,
                   child: Text(
                     actionText,
-                    style: const TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13),
+                    style: const TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                 ),
             ],
@@ -542,11 +542,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           Container(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.orange[50],
+            decoration: const BoxDecoration(
+              color: AppColors.lightBlueTint,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.rocket_launch_rounded, size: 52, color: Color(0xFFfc8019)),
+            child: const Icon(Icons.rocket_launch_rounded, size: 52, color: AppColors.royalNavy),
           ),
           const SizedBox(height: 20),
           const Text(
@@ -566,7 +566,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             height: 48,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFfc8019),
+                backgroundColor: AppColors.royalNavy,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               icon: const Icon(Icons.location_city, color: Colors.white),
@@ -681,8 +681,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.my_location, color: Color(0xFFfc8019)),
-                title: const Text('Auto-Detect by GPS (Nearby)', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
+                leading: const Icon(Icons.my_location, color: AppColors.royalNavy),
+                title: const Text('Auto-Detect by GPS (Nearby)', style: TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold)),
                 subtitle: const Text('Fetch restaurants within 15 km radius'),
                 onTap: () {
                   Navigator.pop(context);
@@ -702,7 +702,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     return ListTile(
                       title: Text(city.name, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
                       subtitle: Text(city.state),
-                      trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFFfc8019)) : null,
+                      trailing: isSelected ? const Icon(Icons.check_circle, color: AppColors.royalNavy) : null,
                       onTap: () {
                         final wasGpsMode = gpsNearbyRestaurants != null;
                         final isSameCity = selectedCity?.id == city.id;
@@ -807,7 +807,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const CircularProgressIndicator(color: Color(0xFFfc8019)),
+              const CircularProgressIndicator(color: AppColors.royalNavy),
               const SizedBox(height: 16),
               const Text('Locating your city...', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87)),
             ],
@@ -833,7 +833,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   _showCitySelectionDialog(cities, selectedCity);
                 });
               },
-              child: const Text('CHANGE', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold)),
+              child: const Text('CHANGE', style: TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -859,7 +859,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const SizedBox(height: 32),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFfc8019),
+                    backgroundColor: AppColors.royalNavy,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   ),
@@ -898,7 +898,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       },
                       child: Row(
                         children: [
-                          const Icon(Icons.location_on, color: Color(0xFFfc8019)),
+                          const Icon(Icons.location_on, color: AppColors.royalNavy),
                           const SizedBox(width: 8),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -937,7 +937,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
                       },
                       child: const CircleAvatar(
-                        backgroundColor: Colors.deepOrange,
+                        backgroundColor: AppColors.royalNavy,
                         child: Icon(Icons.person, color: Colors.white),
                       ),
                     ),
@@ -972,7 +972,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       });
                     },
                     decoration: InputDecoration(
-                      icon: const Icon(Icons.search, color: Color(0xFFfc8019), size: 22),
+                      icon: const Icon(Icons.search, color: AppColors.royalNavy, size: 22),
                       hintText: "Search for 'Biryani', 'Pizza', 'Paneer' or restaurants",
                       hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
                       border: InputBorder.none,
@@ -985,7 +985,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               },
                             )
                           : IconButton(
-                              icon: const Icon(Icons.mic_none_outlined, color: Color(0xFFfc8019), size: 20),
+                              icon: const Icon(Icons.mic_none_outlined, color: AppColors.royalNavy, size: 20),
                               onPressed: () async {
                                 final spoken = await SwiggyVoiceSearchModal.show(context);
                                 if (spoken != null && spoken.isNotEmpty && mounted) {

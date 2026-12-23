@@ -12,6 +12,7 @@ import '../widgets/floating_active_order_card.dart';
 import '../widgets/dish_customization_bottom_sheet.dart';
 import '../widgets/dish_details_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
+import '../theme/app_colors.dart';
 import 'cart_screen.dart';
 
 class MenuScreen extends ConsumerStatefulWidget {
@@ -565,7 +566,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                           });
                         },
                         decoration: InputDecoration(
-                          icon: const Icon(Icons.search, color: Color(0xFFfc8019), size: 22),
+                          icon: const Icon(Icons.search, color: AppColors.royalNavy, size: 22),
                           hintText: "Search in ${widget.restaurantName}...",
                           hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
                           border: InputBorder.none,
@@ -590,9 +591,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
-                        color: _selectedSortOption != SortOption.relevance ? const Color(0xFFFFF3E0) : Colors.white,
+                        color: _selectedSortOption != SortOption.relevance ? AppColors.lightBlueTint : Colors.white,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: _selectedSortOption != SortOption.relevance ? const Color(0xFFfc8019) : Colors.grey[300]!),
+                        border: Border.all(color: _selectedSortOption != SortOption.relevance ? AppColors.royalNavy : Colors.grey[300]!),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.04),
@@ -603,14 +604,14 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.swap_vert_rounded, color: _selectedSortOption != SortOption.relevance ? const Color(0xFFfc8019) : Colors.black87, size: 20),
+                          Icon(Icons.swap_vert_rounded, color: _selectedSortOption != SortOption.relevance ? AppColors.royalNavy : Colors.black87, size: 20),
                           const SizedBox(width: 4),
                           Text(
                             _getSortLabel(_selectedSortOption),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: _selectedSortOption != SortOption.relevance ? const Color(0xFFfc8019) : Colors.black87,
+                              color: _selectedSortOption != SortOption.relevance ? AppColors.royalNavy : Colors.black87,
                             ),
                           ),
                         ],
@@ -647,7 +648,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                               ),
                               backgroundColor: Colors.grey[100],
-                              selectedColor: const Color(0xFFfc8019),
+                              selectedColor: AppColors.royalNavy,
                               onSelected: (_) => _onCategorySelected(null),
                             ),
                           );
@@ -666,7 +667,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                               fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                             ),
                             backgroundColor: Colors.grey[100],
-                            selectedColor: const Color(0xFFfc8019),
+                            selectedColor: AppColors.royalNavy,
                             onSelected: (_) => _onCategorySelected(category),
                           ),
                         );

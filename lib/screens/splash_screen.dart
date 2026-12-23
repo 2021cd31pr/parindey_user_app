@@ -131,7 +131,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = AppColors.saffronOrange;
+    const primaryColor = AppColors.warmGold;
 
     return Scaffold(
       backgroundColor: AppColors.warmCream,

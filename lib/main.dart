@@ -33,11 +33,11 @@ class ParindeyUserApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        primaryColor: AppColors.saffronOrange,
+        primaryColor: AppColors.royalNavy,
         scaffoldBackgroundColor: AppColors.warmCream,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.saffronOrange,
-          primary: AppColors.saffronOrange,
+          seedColor: AppColors.royalNavy,
+          primary: AppColors.royalNavy,
           secondary: AppColors.warmGold,
           surface: AppColors.warmCream,
         ),
