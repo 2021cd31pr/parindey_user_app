@@ -32,10 +32,18 @@ class UserApiException implements Exception {
 class UserApiService {
   static const String baseUrl = 'https://parindey-production.up.railway.app';
   static const Duration timeoutDuration = Duration(seconds: 30);
-  static final http.Client _httpClient = http.Client();
+  static VoidCallback? onUnauthenticated;
+  static bool _isRefreshingToken = false;
+
+  final http.Client _client;
+
+  UserApiService({http.Client? client}) : _client = client ?? http.Client();
 
   static final Map<String, List<CategoryModel>> _restaurantCategoriesCache = {};
   static final Map<String, Map<String, dynamic>> _restaurantDishesCache = {};
+
+  @visibleForTesting
+  Future<Map<String, String>> getHeadersForTest({bool requireAuth = false}) => _getHeaders(requireAuth: requireAuth);
 
   static bool isNetworkError(Object error) {
     if (error is SocketException || error is HandshakeException) return true;
@@ -72,13 +80,50 @@ class UserApiService {
     }
   }
 
+  Future<http.Response> _sendRequestWithRetry(
+    Future<http.Response> Function(Map<String, String> headers) requestFn, {
+    bool requireAuth = false,
+    Duration? timeout,
+  }) async {
+    Map<String, String> headers = await _getHeaders(requireAuth: requireAuth);
+
+    http.Response response;
+    try {
+      response = await _sendRequest(() => requestFn(headers), timeout: timeout);
+    } catch (e) {
+      rethrow;
+    }
+
+    if (requireAuth && response.statusCode == 401) {
+      if (kDebugMode) {
+        print('401 Unauthorized received on protected request. Attempting token refresh...');
+      }
+      final refreshed = await refreshToken();
+      if (refreshed) {
+        headers = await _getHeaders(requireAuth: true);
+        try {
+          response = await _sendRequest(() => requestFn(headers), timeout: timeout);
+        } catch (e) {
+          rethrow;
+        }
+      } else {
+        await logoutLocal();
+        onUnauthenticated?.call();
+      }
+    }
+
+    return response;
+  }
+
   Future<http.Response> _get(
     Uri url, {
     Map<String, String>? headers,
+    bool requireAuth = false,
     Duration? timeout,
   }) =>
-      _sendRequest(
-        () => _httpClient.get(url, headers: headers),
+      _sendRequestWithRetry(
+        (h) => _client.get(url, headers: (headers != null && !requireAuth) ? headers : h),
+        requireAuth: requireAuth,
         timeout: timeout,
       );
 
@@ -86,10 +131,12 @@ class UserApiService {
     Uri url, {
     Map<String, String>? headers,
     Object? body,
+    bool requireAuth = false,
     Duration? timeout,
   }) =>
-      _sendRequest(
-        () => _httpClient.post(url, headers: headers, body: body),
+      _sendRequestWithRetry(
+        (h) => _client.post(url, headers: (headers != null && !requireAuth) ? headers : h, body: body),
+        requireAuth: requireAuth,
         timeout: timeout,
       );
 
@@ -97,10 +144,12 @@ class UserApiService {
     Uri url, {
     Map<String, String>? headers,
     Object? body,
+    bool requireAuth = false,
     Duration? timeout,
   }) =>
-      _sendRequest(
-        () => _httpClient.put(url, headers: headers, body: body),
+      _sendRequestWithRetry(
+        (h) => _client.put(url, headers: (headers != null && !requireAuth) ? headers : h, body: body),
+        requireAuth: requireAuth,
         timeout: timeout,
       );
 
@@ -108,22 +157,102 @@ class UserApiService {
     Uri url, {
     Map<String, String>? headers,
     Object? body,
+    bool requireAuth = false,
     Duration? timeout,
   }) =>
-      _sendRequest(
-        () => _httpClient.patch(url, headers: headers, body: body),
+      _sendRequestWithRetry(
+        (h) => _client.patch(url, headers: (headers != null && !requireAuth) ? headers : h, body: body),
+        requireAuth: requireAuth,
         timeout: timeout,
       );
 
   Future<http.Response> _delete(
     Uri url, {
     Map<String, String>? headers,
+    bool requireAuth = false,
     Duration? timeout,
   }) =>
-      _sendRequest(
-        () => _httpClient.delete(url, headers: headers),
+      _sendRequestWithRetry(
+        (h) => _client.delete(url, headers: (headers != null && !requireAuth) ? headers : h),
+        requireAuth: requireAuth,
         timeout: timeout,
       );
+
+  Future<bool> refreshToken() async {
+    if (_isRefreshingToken) return false;
+    _isRefreshingToken = true;
+
+    try {
+      final savedRefreshToken = await StorageService.getString('refreshToken');
+      if (savedRefreshToken == null || savedRefreshToken.isEmpty) {
+        _isRefreshingToken = false;
+        return false;
+      }
+
+      final url = Uri.parse('$baseUrl/api/v1/auth/refresh');
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      };
+      final body = jsonEncode({'refreshToken': savedRefreshToken});
+
+      final response = await _client.post(url, headers: headers, body: body).timeout(timeoutDuration);
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final data = jsonDecode(response.body);
+        if (data is Map<String, dynamic>) {
+          final newAccess = data['accessToken']?.toString() ?? data['token']?.toString();
+          final newRefresh = data['refreshToken']?.toString();
+          final userId = data['userId']?.toString() ?? data['id']?.toString();
+          final role = data['role']?.toString();
+
+          if (newAccess != null && newAccess.isNotEmpty) {
+            await StorageService.setString('accessToken', newAccess);
+          }
+          if (newRefresh != null && newRefresh.isNotEmpty) {
+            await StorageService.setString('refreshToken', newRefresh);
+          }
+          if (userId != null && userId.isNotEmpty) {
+            await StorageService.setString('userId', userId);
+          }
+          if (role != null && role.isNotEmpty) {
+            await StorageService.setString('role', role);
+          }
+
+          _isRefreshingToken = false;
+          return true;
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) print('refreshToken error: $e');
+    }
+
+    _isRefreshingToken = false;
+    return false;
+  }
+
+  Future<void> logout() async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/auth/logout');
+      final headers = await _getHeaders(requireAuth: true);
+      await _post(url, headers: headers, requireAuth: true);
+    } catch (e) {
+      if (kDebugMode) print('logout error: $e');
+    } finally {
+      await logoutLocal();
+    }
+  }
+
+  Future<void> logoutLocal() async {
+    await StorageService.remove('accessToken');
+    await StorageService.remove('refreshToken');
+    await StorageService.remove('userId');
+    await StorageService.remove('role');
+    await StorageService.remove('userPhone');
+    await StorageService.remove('userName');
+    await StorageService.remove('userEmail');
+    await StorageService.remove('userAddress');
+  }
 
   Future<Map<String, String>> _getHeaders({bool requireAuth = false}) async {
     final headers = <String, String>{
@@ -328,10 +457,9 @@ class UserApiService {
   Future<Map<String, dynamic>> updateProfile(String fullName) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/profile');
-      final headers = await _getHeaders(requireAuth: true);
       final body = jsonEncode({'fullName': fullName.trim()});
 
-      final response = await _patch(url, headers: headers, body: body);
+      final response = await _patch(url, body: body, requireAuth: true);
       final responseData = _handleResponse(response);
 
       await StorageService.setString('userName', fullName.trim());
@@ -352,9 +480,8 @@ class UserApiService {
   Future<Map<String, dynamic>?> getProfile() async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/profile');
-      final headers = await _getHeaders(requireAuth: true);
 
-      final response = await _get(url, headers: headers);
+      final response = await _get(url, requireAuth: true);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -777,14 +904,13 @@ class UserApiService {
   Future<OrderResponse> placeOrder(OrderRequest request) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/customer/orders');
-      final headers = await _getHeaders(requireAuth: true);
       final body = jsonEncode(request.toJson());
 
       if (kDebugMode) {
         print('Posting Order to Backend DB: $body');
       }
 
-      final response = await _post(url, headers: headers, body: body);
+      final response = await _post(url, body: body, requireAuth: true);
       final responseData = _handleResponse(response);
 
       return OrderResponse.fromJson(responseData as Map<String, dynamic>);
@@ -810,11 +936,10 @@ class UserApiService {
       '$baseUrl/api/v1/customer/orders/my-orders',
     ];
 
-    final headers = await _getHeaders(requireAuth: true);
     for (final endpoint in endpoints) {
       try {
         final url = Uri.parse(endpoint);
-        final response = await _get(url, headers: headers);
+        final response = await _get(url, requireAuth: true);
         final responseData = _handleResponse(response);
 
         if (responseData is List) {
@@ -848,9 +973,8 @@ class UserApiService {
   Future<OrderResponse> getOrderById(String orderId) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/customer/orders/$orderId');
-      final headers = await _getHeaders(requireAuth: true);
 
-      final response = await _get(url, headers: headers);
+      final response = await _get(url, requireAuth: true);
       final responseData = _handleResponse(response);
 
       return OrderResponse.fromJson(responseData as Map<String, dynamic>);
@@ -870,9 +994,8 @@ class UserApiService {
   Future<List<SavedAddressModel>> getSavedAddresses() async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/addresses');
-      final headers = await _getHeaders(requireAuth: true);
 
-      final response = await _get(url, headers: headers);
+      final response = await _get(url, requireAuth: true);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -895,10 +1018,9 @@ class UserApiService {
     for (final endpoint in endpoints) {
       try {
         final url = Uri.parse(endpoint);
-        final headers = await _getHeaders(requireAuth: true);
         final body = jsonEncode(address.toJsonForCreate());
 
-        final response = await _post(url, headers: headers, body: body);
+        final response = await _post(url, body: body, requireAuth: true);
         final responseData = _handleResponse(response);
 
         if (responseData is Map<String, dynamic>) {
@@ -916,10 +1038,9 @@ class UserApiService {
   Future<SavedAddressModel> updateSavedAddress(String addressId, SavedAddressModel address) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/addresses/$addressId');
-      final headers = await _getHeaders(requireAuth: true);
       final body = jsonEncode(address.toJson());
 
-      final response = await _put(url, headers: headers, body: body);
+      final response = await _put(url, body: body, requireAuth: true);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -936,9 +1057,8 @@ class UserApiService {
   Future<void> deleteSavedAddress(String addressId) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/addresses/$addressId');
-      final headers = await _getHeaders(requireAuth: true);
 
-      final response = await _delete(url, headers: headers);
+      final response = await _delete(url, requireAuth: true);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return;
       }
@@ -953,9 +1073,8 @@ class UserApiService {
   Future<void> setDefaultAddress(String addressId) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/addresses/$addressId/default');
-      final headers = await _getHeaders(requireAuth: true);
 
-      final response = await _patch(url, headers: headers);
+      final response = await _patch(url, requireAuth: true);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return;
       }
@@ -1049,7 +1168,7 @@ class UserApiService {
       final headers = await _getHeaders(requireAuth: true);
 
       // Fire and forget
-      _httpClient.post(url, headers: headers).catchError((_) => http.Response('', 500));
+      _client.post(url, headers: headers).catchError((_) => http.Response('', 500));
     } catch (e) {
       if (kDebugMode) print('trackDishEvent error: $e');
     }
@@ -1107,7 +1226,6 @@ class UserApiService {
   }) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/customer/pricing/quote');
-      final headers = await _getHeaders(requireAuth: true);
       final body = jsonEncode({
         'restaurantId': restaurantId,
         'foodSubtotal': foodSubtotal,
@@ -1117,7 +1235,7 @@ class UserApiService {
         'autoApplyBestCoupon': autoApplyBestCoupon,
       });
 
-      final response = await _post(url, headers: headers, body: body);
+      final response = await _post(url, body: body, requireAuth: true);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -1137,9 +1255,8 @@ class UserApiService {
   }) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/customer/coupons?restaurantId=$restaurantId&foodSubtotal=$foodSubtotal');
-      final headers = await _getHeaders(requireAuth: true);
 
-      final response = await _get(url, headers: headers);
+      final response = await _get(url, requireAuth: true);
       final responseData = _handleResponse(response);
 
       if (responseData is List) {
@@ -1258,13 +1375,12 @@ class UserApiService {
   Future<Map<String, dynamic>> initiateRazorpayCheckout(String requestId, OrderRequest orderRequest) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/payments/razorpay/checkout');
-      final headers = await _getHeaders(requireAuth: true);
       final body = jsonEncode({
         'requestId': requestId,
         'order': orderRequest.toJson(),
       });
 
-      final response = await _post(url, headers: headers, body: body);
+      final response = await _post(url, body: body, requireAuth: true);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {
@@ -1281,9 +1397,8 @@ class UserApiService {
   Future<Map<String, dynamic>> refreshRazorpayCheckout(String checkoutId) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/payments/razorpay/checkout/$checkoutId/refresh');
-      final headers = await _getHeaders(requireAuth: true);
 
-      final response = await _post(url, headers: headers);
+      final response = await _post(url, requireAuth: true);
       final responseData = _handleResponse(response);
 
       if (responseData is Map<String, dynamic>) {

@@ -29,6 +29,8 @@ class AuthState {
   final String? address;
   final String? userId;
   final String? token;
+  final String? refreshToken;
+  final String? role;
 
   AuthState({
     this.isLoggedIn = false,
@@ -38,17 +40,26 @@ class AuthState {
     this.address,
     this.userId,
     this.token,
+    this.refreshToken,
+    this.role,
   });
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier() : super(AuthState()) {
+  final Ref _ref;
+
+  AuthNotifier(this._ref) : super(AuthState()) {
+    UserApiService.onUnauthenticated = () {
+      logout();
+    };
     checkLoginStatus();
   }
 
   Future<void> checkLoginStatus() async {
     final token = await StorageService.getString('accessToken');
+    final refreshToken = await StorageService.getString('refreshToken');
     final userId = await StorageService.getString('userId');
+    final role = await StorageService.getString('role');
     final phone = await StorageService.getString('userPhone');
     final name = await StorageService.getString('userName');
     final email = await StorageService.getString('userEmail');
@@ -58,7 +69,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = AuthState(
         isLoggedIn: true,
         token: token,
+        refreshToken: refreshToken,
         userId: userId,
+        role: role ?? 'ROLE_CUSTOMER',
         phone: phone,
         name: name,
         email: email,
@@ -69,7 +82,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   void setLoggedIn(AuthResponse auth, {String? name, String? email, String? address}) async {
     if (auth.accessToken.isNotEmpty) await StorageService.setString('accessToken', auth.accessToken);
+    if (auth.refreshToken.isNotEmpty) await StorageService.setString('refreshToken', auth.refreshToken);
     if (auth.userId.isNotEmpty) await StorageService.setString('userId', auth.userId);
+    if (auth.role.isNotEmpty) await StorageService.setString('role', auth.role);
     if (auth.phone.isNotEmpty) await StorageService.setString('userPhone', auth.phone);
     if (name != null && name.isNotEmpty) await StorageService.setString('userName', name);
     if (email != null && email.isNotEmpty) await StorageService.setString('userEmail', email);
@@ -78,27 +93,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = AuthState(
       isLoggedIn: true,
       token: auth.accessToken,
+      refreshToken: auth.refreshToken,
       userId: auth.userId,
+      role: auth.role,
       phone: auth.phone.isNotEmpty ? auth.phone : (state.phone ?? ''),
-      name: name ?? state.name,
+      name: name ?? auth.fullName ?? state.name,
       email: email ?? state.email,
       address: address ?? state.address,
     );
   }
 
   Future<void> logout() async {
-    await StorageService.remove('accessToken');
-    await StorageService.remove('refreshToken');
-    await StorageService.remove('userId');
-    await StorageService.remove('userPhone');
-    await StorageService.remove('userName');
-    await StorageService.remove('userEmail');
-    await StorageService.remove('userAddress');
+    try {
+      final api = _ref.read(userApiServiceProvider);
+      await api.logout();
+    } catch (_) {}
     state = AuthState(isLoggedIn: false);
   }
 }
 
-final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) => AuthNotifier());
+final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) => AuthNotifier(ref));
 
 // ---------------------------------------------------------------------------
 // CITY & LOCATION STATE
