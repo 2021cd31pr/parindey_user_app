@@ -978,82 +978,55 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
             // 4. Delivery PIN / OTP Card
             if (order.deliveryOtp != null && order.deliveryOtp!.length == 4 && !isTerminal && currentStep < 5)
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                padding: const EdgeInsets.all(20),
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.lightAmberTint,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.borderAmberTint),
+                  color: AppColors.lightBlueTint,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.borderBlueTint),
                 ),
                 child: Column(
                   children: [
                     const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.vpn_key_outlined, color: AppColors.royalNavy, size: 20),
-                        SizedBox(width: 8),
+                        Icon(Icons.vpn_key_outlined, color: AppColors.royalNavy, size: 16),
+                        SizedBox(width: 6),
                         Text(
                           'Delivery PIN / OTP',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87),
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.royalNavy),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: order.deliveryOtp!.split('').map((digit) {
                         return Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 6),
-                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.borderAmberTint),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.royalNavy, width: 1.5),
                             boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 2, offset: Offset(0, 1))],
                           ),
                           child: Text(
                             digit,
-                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.black87),
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.royalNavy),
                           ),
                         );
                       }).toList(),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
                     const Text(
                       'Share this 4-digit OTP with your delivery partner only after receiving your food.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.black54, fontSize: 12, height: 1.4),
+                      style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.2),
                     ),
                   ],
                 ),
               ),
-
-            // 5. Vertical Timeline Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildVerticalStatusStep('Order Placed', 'Waiting for restaurant confirmation', currentStep >= 0, currentStep == 0, time: order.createdAt),
-                  _buildVerticalStatusStep('Order Accepted • Preparing', 'Kitchen has started preparing your food', currentStep >= 1, currentStep == 1 || currentStep == 2, time: order.acceptedAt),
-                  _buildVerticalStatusStep('Rider Assigned', order.deliveryPartnerName != null ? '${order.deliveryPartnerName} is assigned' : 'Finding nearest delivery partner', currentStep >= 3, currentStep == 3, time: order.assignedDeliveryAt),
-                  _buildVerticalStatusStep(
-                    isDelivered ? 'Delivered' : 'Out for Delivery',
-                    isDelivered ? 'Enjoy your meal!' : 'Rider will deliver to your doorstep',
-                    currentStep >= 4,
-                    currentStep == 4,
-                    isLast: true,
-                    time: isDelivered ? order.deliveredAt : order.pickedUpAt,
-                  ),
-                ],
-              ),
-            ),
 
             // 6. Delivery Route Details Card
             Container(
@@ -1182,82 +1155,6 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
         color: isCompleted ? const Color(0xFF60b246) : Colors.grey[300],
         margin: const EdgeInsets.symmetric(horizontal: 4),
       ),
-    );
-  }
-
-  Widget _buildVerticalStatusStep(
-    String title,
-    String subtitle,
-    bool isCompleted,
-    bool isActive, {
-    bool isLast = false,
-    DateTime? time,
-  }) {
-    final local = time?.toLocal();
-    final hour12 = local != null ? (local.hour % 12 == 0 ? 12 : local.hour % 12) : 0;
-    final timeStr = local != null
-        ? '$hour12:${local.minute.toString().padLeft(2, '0')} ${local.hour >= 12 ? 'PM' : 'AM'}'
-        : '';
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Column(
-          children: [
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isCompleted
-                    ? const Color(0xFF60b246)
-                    : (isActive ? AppColors.royalNavy : Colors.grey[300]),
-              ),
-              child: isCompleted ? const Icon(Icons.check, size: 12, color: Colors.white) : null,
-            ),
-            if (!isLast)
-              Container(
-                width: 2,
-                height: 44,
-                color: isCompleted ? const Color(0xFF60b246) : Colors.grey[300],
-              ),
-          ],
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                        color: isActive || isCompleted ? Colors.black : Colors.grey[400],
-                      ),
-                    ),
-                  ),
-                  if (timeStr.isNotEmpty)
-                    Text(timeStr, style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: isActive || isCompleted ? Colors.black87 : Colors.grey[400],
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 18),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
