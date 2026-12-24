@@ -659,7 +659,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                     ),
                     children: [
                       TileLayer(
-                        urlTemplate: 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.parindey.userapp',
                         maxZoom: 19,
                       ),
