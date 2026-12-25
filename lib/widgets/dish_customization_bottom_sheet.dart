@@ -67,6 +67,17 @@ class _DishCustomizationBottomSheetState extends ConsumerState<DishCustomization
   double get _totalPrice => _unitPrice * _quantity;
 
   void _onAddToCart() {
+    if (!widget.dish.available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This item is currently out of stock'),
+          backgroundColor: Colors.redAccent,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     final selectedAddonsList = _selectedAddons.toList();
 
     ref.read(cartProvider.notifier).addItem(
@@ -284,14 +295,14 @@ class _DishCustomizationBottomSheetState extends ConsumerState<DishCustomization
                   height: 48,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF60b246),
+                      backgroundColor: widget.dish.available ? const Color(0xFF60b246) : Colors.grey[400],
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                     onPressed: _onAddToCart,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('ADD ITEM', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                        Text(widget.dish.available ? 'ADD ITEM' : 'OUT OF STOCK', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
                         Text('₹${_totalPrice.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                       ],
                     ),

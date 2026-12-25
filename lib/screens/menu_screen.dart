@@ -227,6 +227,17 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   }
 
   void _onAddToCart(DishModel dish) {
+    if (!dish.available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This item is currently out of stock'),
+          backgroundColor: Colors.redAccent,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     if (dish.hasCustomizations) {
       DishCustomizationBottomSheet.show(
         context,
@@ -832,7 +843,24 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                                   children: [
                                     _buildVegIndicator(dish.isVeg),
                                     const SizedBox(width: 8),
-                                    if (dish.discountBadge != null)
+                                    if (!dish.available)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.red[50],
+                                          borderRadius: BorderRadius.circular(4),
+                                          border: Border.all(color: Colors.red[300]!),
+                                        ),
+                                        child: const Text(
+                                          'OUT OF STOCK',
+                                          style: TextStyle(
+                                            color: Colors.red,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      )
+                                    else if (dish.discountBadge != null)
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
@@ -944,51 +972,80 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                                 bottom: -12,
                                 left: 5,
                                 right: 5,
-                                child: itemQty == 0
-                                    ? ElevatedButton(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: Colors.white,
-                                          foregroundColor: const Color(0xFF60b246),
-                                          elevation: 2,
-                                          side: BorderSide(color: Colors.grey[300]!),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                          padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: !dish.available
+                                    ? InkWell(
+                                        onTap: () {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('This item is currently out of stock'),
+                                              backgroundColor: Colors.redAccent,
+                                              duration: Duration(seconds: 2),
+                                            ),
+                                          );
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.grey[200],
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(color: Colors.red[300]!),
+                                          ),
+                                          child: const Text(
+                                            'OUT OF STOCK',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: Colors.red,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 9,
+                                            ),
+                                          ),
                                         ),
-                                        onPressed: () => _onAddToCart(dish),
-                                        child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                                       )
-                                    : Container(
-                                        height: 36,
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: Colors.grey[300]!),
-                                          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
-                                        ),
-                                        child: Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                          children: [
-                                            InkWell(
-                                              onTap: () => ref.read(cartProvider.notifier).decrementQuantity(dish.id),
-                                              child: const Padding(
-                                                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                                child: Icon(Icons.remove, size: 16, color: Colors.green),
-                                              ),
+                                    : itemQty == 0
+                                        ? ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.white,
+                                              foregroundColor: const Color(0xFF60b246),
+                                              elevation: 2,
+                                              side: BorderSide(color: Colors.grey[300]!),
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                              padding: const EdgeInsets.symmetric(vertical: 4),
                                             ),
-                                            Text(
-                                              '$itemQty',
-                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.green),
+                                            onPressed: () => _onAddToCart(dish),
+                                            child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                          )
+                                        : Container(
+                                            height: 36,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white,
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(color: Colors.grey[300]!),
+                                              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
                                             ),
-                                            InkWell(
-                                              onTap: () => ref.read(cartProvider.notifier).incrementQuantity(dish.id),
-                                              child: const Padding(
-                                                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                                child: Icon(Icons.add, size: 16, color: Colors.green),
-                                              ),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                              children: [
+                                                InkWell(
+                                                  onTap: () => ref.read(cartProvider.notifier).decrementQuantity(dish.id),
+                                                  child: const Padding(
+                                                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                                    child: Icon(Icons.remove, size: 16, color: Colors.green),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  '$itemQty',
+                                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.green),
+                                                ),
+                                                InkWell(
+                                                  onTap: () => ref.read(cartProvider.notifier).incrementQuantity(dish.id),
+                                                  child: const Padding(
+                                                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                                    child: Icon(Icons.add, size: 16, color: Colors.green),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
-                                          ],
-                                        ),
-                                      ),
+                                          ),
                               ),
                             ],
                           ),

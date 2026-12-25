@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/dish_model.dart';
 import '../providers/app_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/dish_customization_bottom_sheet.dart';
 import '../widgets/dish_details_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
 
@@ -118,6 +119,25 @@ class _RecommendedFeedScreenState extends ConsumerState<RecommendedFeedScreen> {
   }
 
   void _onAddToCart(DishModel dish, String restaurantId, String restaurantName) {
+    if (!dish.available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This item is currently out of stock'),
+          backgroundColor: Colors.redAccent,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+    if (dish.hasCustomizations) {
+      DishCustomizationBottomSheet.show(
+        context,
+        dish,
+        restaurantId: restaurantId,
+        restaurantName: restaurantName,
+      );
+      return;
+    }
     ref.read(userApiServiceProvider).trackDishEvent(dish.id, 'CART_ADD');
     final result = ref.read(cartProvider.notifier).addItem(dish, restaurantId, restaurantName);
     if (result == AddItemResult.restaurantConflict) {
@@ -280,20 +300,41 @@ class _RecommendedFeedScreenState extends ConsumerState<RecommendedFeedScreen> {
                                 ),
                                 Positioned(
                                   bottom: -10,
-                                  child: itemQty == 0
-                                      ? ElevatedButton(
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: Colors.white,
-                                            foregroundColor: const Color(0xFF60b246),
-                                            elevation: 2,
-                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                                            side: BorderSide(color: Colors.grey[300]!),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  child: !dish.available
+                                      ? InkWell(
+                                          onTap: () {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(
+                                                content: Text('This item is currently out of stock'),
+                                                backgroundColor: Colors.redAccent,
+                                                duration: Duration(seconds: 2),
+                                              ),
+                                            );
+                                          },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: Colors.grey[200],
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(color: Colors.red[300]!),
+                                            ),
+                                            child: const Text('OUT OF STOCK', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 9)),
                                           ),
-                                          onPressed: () => _onAddToCart(dish, rId, rName),
-                                          child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                         )
-                                      : Container(
+                                      : itemQty == 0
+                                          ? ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: Colors.white,
+                                                foregroundColor: const Color(0xFF60b246),
+                                                elevation: 2,
+                                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                                                side: BorderSide(color: Colors.grey[300]!),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                              ),
+                                              onPressed: () => _onAddToCart(dish, rId, rName),
+                                              child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                            )
+                                          : Container(
                                           height: 30,
                                           padding: const EdgeInsets.symmetric(horizontal: 6),
                                           decoration: BoxDecoration(

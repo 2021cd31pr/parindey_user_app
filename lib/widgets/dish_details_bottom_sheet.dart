@@ -87,6 +87,17 @@ class _DishDetailsBottomSheetState extends ConsumerState<DishDetailsBottomSheet>
   }
 
   void _onAddToCart(String rId, String rName) {
+    if (!widget.dish.available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This item is currently out of stock'),
+          backgroundColor: Colors.redAccent,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     if (widget.dish.hasCustomizations) {
       Navigator.pop(context);
       DishCustomizationBottomSheet.show(
@@ -425,17 +436,19 @@ class _DishDetailsBottomSheetState extends ConsumerState<DishDetailsBottomSheet>
                       height: 48,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF60b246), // Swiggy/Zomato green
+                          backgroundColor: dish.available ? const Color(0xFF60b246) : Colors.grey[400],
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           elevation: 2,
                         ),
                         onPressed: () => _onAddToCart(rId, rName),
                         child: Text(
-                          'ADD ITEM • ₹${totalPrice.toStringAsFixed(0)}',
+                          dish.available
+                              ? 'ADD ITEM • ₹${totalPrice.toStringAsFixed(0)}'
+                              : 'OUT OF STOCK',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                            fontSize: 15,
                           ),
                         ),
                       ),

@@ -441,23 +441,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     '₹${dish.price.toStringAsFixed(0)}',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black),
                   ),
-                  itemQty == 0
+                  !dish.available
                       ? InkWell(
                           onTap: () {
-                            ref.read(userApiServiceProvider).trackDishEvent(dish.id, 'CART_ADD');
-                            _onAddToCart(dish, rId, rName);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('This item is currently out of stock'),
+                                backgroundColor: Colors.redAccent,
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: Colors.grey[200],
                               borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: const Color(0xFF60b246)),
+                              border: Border.all(color: Colors.red[300]!),
                             ),
-                            child: const Text('ADD', style: TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 11)),
+                            child: const Text('OUT OF STOCK', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 9)),
                           ),
                         )
-                      : Container(
+                      : itemQty == 0
+                          ? InkWell(
+                              onTap: () {
+                                ref.read(userApiServiceProvider).trackDishEvent(dish.id, 'CART_ADD');
+                                _onAddToCart(dish, rId, rName);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: const Color(0xFF60b246)),
+                                ),
+                                child: const Text('ADD', style: TextStyle(color: Color(0xFF60b246), fontWeight: FontWeight.bold, fontSize: 11)),
+                              ),
+                            )
+                          : Container(
                           height: 24,
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           decoration: BoxDecoration(
@@ -746,6 +767,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _onAddToCart(DishModel dish, String restaurantId, String restaurantName) {
+    if (!dish.available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This item is currently out of stock'),
+          backgroundColor: Colors.redAccent,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     if (dish.hasCustomizations) {
       DishCustomizationBottomSheet.show(
         context,
