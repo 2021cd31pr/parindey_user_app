@@ -139,24 +139,29 @@ class _RateOrderBottomSheetState extends ConsumerState<RateOrderBottomSheet> {
   Widget _buildStarSelector({
     required int currentRating,
     required Function(int rating) onRatingChanged,
-    double starSize = 28,
+    double starSize = 22,
   }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(5, (index) {
-        final starValue = index + 1;
-        final isFilled = starValue <= currentRating;
-        return IconButton(
-          constraints: BoxConstraints(minWidth: starSize + 6, minHeight: starSize + 6),
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          icon: Icon(
-            isFilled ? Icons.star_rounded : Icons.star_outline_rounded,
-            color: isFilled ? AppColors.warmGold : Colors.grey[400],
-            size: starSize,
-          ),
-          onPressed: () => onRatingChanged(starValue),
-        );
-      }),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(5, (index) {
+          final starValue = index + 1;
+          final isFilled = starValue <= currentRating;
+          return InkWell(
+            onTap: () => onRatingChanged(starValue),
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2.0, vertical: 2.0),
+              child: Icon(
+                isFilled ? Icons.star_rounded : Icons.star_outline_rounded,
+                color: isFilled ? AppColors.warmGold : Colors.grey[300],
+                size: starSize,
+              ),
+            ),
+          );
+        }),
+      ),
     );
   }
 
@@ -236,65 +241,71 @@ class _RateOrderBottomSheetState extends ConsumerState<RateOrderBottomSheet> {
 
                   // 1. Restaurant / Food Rating
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
                       color: AppColors.lightBlueTint,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Food & Restaurant Rating *',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.midnightSlate),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Food & Restaurant',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.midnightSlate),
+                              ),
+                              Text(
+                                _getRatingLabel(_restaurantRating),
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.royalNavy),
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _getRatingLabel(_restaurantRating),
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.royalNavy),
-                            ),
-                            _buildStarSelector(
-                              currentRating: _restaurantRating,
-                              onRatingChanged: (r) => setState(() => _restaurantRating = r),
-                            ),
-                          ],
+                        _buildStarSelector(
+                          currentRating: _restaurantRating,
+                          starSize: 22,
+                          onRatingChanged: (r) => setState(() => _restaurantRating = r),
                         ),
                       ],
                     ),
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
                   // 2. Rider Rating
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
                       color: AppColors.lightAmberTint,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Delivery Partner (${order.deliveryPartnerName ?? "Rider"}) *',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.midnightSlate),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Rider (${order.deliveryPartnerName ?? "Partner"})',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.midnightSlate),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                _getRatingLabel(_deliveryPartnerRating),
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.warmGold),
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _getRatingLabel(_deliveryPartnerRating),
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.warmGold),
-                            ),
-                            _buildStarSelector(
-                              currentRating: _deliveryPartnerRating,
-                              onRatingChanged: (r) => setState(() => _deliveryPartnerRating = r),
-                            ),
-                          ],
+                        _buildStarSelector(
+                          currentRating: _deliveryPartnerRating,
+                          starSize: 22,
+                          onRatingChanged: (r) => setState(() => _deliveryPartnerRating = r),
                         ),
                       ],
                     ),

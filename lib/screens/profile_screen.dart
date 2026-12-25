@@ -85,7 +85,7 @@ class ProfileScreen extends ConsumerWidget {
                       controller: nameController,
                       decoration: InputDecoration(
                         labelText: 'Full Name *',
-                        prefixIcon: const Icon(Icons.person_outline, color: Color(0xFFfc8019)),
+                        prefixIcon: const Icon(Icons.person_outline, color: AppColors.royalNavy),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
@@ -108,9 +108,9 @@ class ProfileScreen extends ConsumerWidget {
                         const Text('Delivery Address Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                         TextButton.icon(
                           icon: isDetectingGps
-                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFfc8019)))
-                              : const Icon(Icons.my_location, size: 16, color: Color(0xFFfc8019)),
-                          label: const Text('AUTO GPS', style: TextStyle(color: Color(0xFFfc8019), fontWeight: FontWeight.bold, fontSize: 13)),
+                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.royalNavy))
+                              : const Icon(Icons.my_location, size: 16, color: AppColors.royalNavy),
+                          label: const Text('AUTO GPS', style: TextStyle(color: AppColors.royalNavy, fontWeight: FontWeight.bold, fontSize: 13)),
                           onPressed: isDetectingGps
                               ? null
                               : () async {
@@ -148,7 +148,7 @@ class ProfileScreen extends ConsumerWidget {
                       controller: houseNoController,
                       decoration: InputDecoration(
                         labelText: 'Flat / House / Building No. *',
-                        prefixIcon: const Icon(Icons.home_outlined, color: Color(0xFFfc8019)),
+                        prefixIcon: const Icon(Icons.home_outlined, color: AppColors.royalNavy),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
@@ -157,7 +157,7 @@ class ProfileScreen extends ConsumerWidget {
                       controller: streetAreaController,
                       decoration: InputDecoration(
                         labelText: 'Street / Area / Colony *',
-                        prefixIcon: const Icon(Icons.add_road, color: Color(0xFFfc8019)),
+                        prefixIcon: const Icon(Icons.add_road, color: AppColors.royalNavy),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
@@ -170,7 +170,7 @@ class ProfileScreen extends ConsumerWidget {
                             controller: landmarkController,
                             decoration: InputDecoration(
                               labelText: 'Landmark (Optional)',
-                              prefixIcon: const Icon(Icons.explore_outlined, color: Color(0xFFfc8019)),
+                              prefixIcon: const Icon(Icons.explore_outlined, color: AppColors.royalNavy),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
@@ -185,7 +185,7 @@ class ProfileScreen extends ConsumerWidget {
                             decoration: InputDecoration(
                               labelText: 'Pincode *',
                               counterText: '',
-                              prefixIcon: const Icon(Icons.pin_drop_outlined, color: Color(0xFFfc8019)),
+                              prefixIcon: const Icon(Icons.pin_drop_outlined, color: AppColors.royalNavy),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
@@ -197,7 +197,7 @@ class ProfileScreen extends ConsumerWidget {
                       controller: cityStateController,
                       decoration: InputDecoration(
                         labelText: 'City & State *',
-                        prefixIcon: const Icon(Icons.location_city, color: Color(0xFFfc8019)),
+                        prefixIcon: const Icon(Icons.location_city, color: AppColors.royalNavy),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
@@ -207,7 +207,7 @@ class ProfileScreen extends ConsumerWidget {
                       height: 50,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFfc8019),
+                          backgroundColor: AppColors.royalNavy,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: () async {
@@ -543,7 +543,7 @@ class ProfileScreen extends ConsumerWidget {
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
-                        colors: [Color(0xFFFF9800), Color(0xFFFF5722)],
+                        colors: [AppColors.royalNavy, AppColors.royalBlue],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
