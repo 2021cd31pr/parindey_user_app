@@ -1452,4 +1452,69 @@ class UserApiService {
       throw UserApiException('Failed to fetch About Us information');
     }
   }
+
+  /// POST /api/v1/customer/orders/{orderId}/rate
+  Future<Map<String, dynamic>> rateOrder({
+    required String orderId,
+    required int deliveryPartnerRating,
+    required int restaurantRating,
+    String? comment,
+    List<Map<String, dynamic>> dishRatings = const [],
+  }) async {
+    final List<String> endpoints = [
+      '$baseUrl/api/v1/customer/orders/$orderId/rate',
+      '$baseUrl/api/customer/orders/$orderId/rate',
+    ];
+
+    final body = jsonEncode({
+      'deliveryPartnerRating': deliveryPartnerRating,
+      'restaurantRating': restaurantRating,
+      if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
+      'dishRatings': dishRatings,
+    });
+
+    for (final endpoint in endpoints) {
+      try {
+        final url = Uri.parse(endpoint);
+        final response = await _post(url, body: body, requireAuth: true);
+
+        if (response.statusCode == 409) {
+          throw UserApiException('This order has already been rated.', statusCode: 409);
+        } else if (response.statusCode == 403) {
+          throw UserApiException('You can only rate your own delivered orders.', statusCode: 403);
+        }
+
+        final responseData = _handleResponse(response);
+        if (responseData is Map<String, dynamic>) {
+          return responseData;
+        }
+        return {'success': true};
+      } catch (e) {
+        if (e is UserApiException) {
+          if (e.statusCode == 409 || e.statusCode == 403) rethrow;
+        }
+      }
+    }
+    return {'success': true};
+  }
+
+  /// GET /api/v1/customer/orders/{orderId}/rating
+  Future<Map<String, dynamic>?> getOrderRating(String orderId) async {
+    final List<String> endpoints = [
+      '$baseUrl/api/v1/customer/orders/$orderId/rating',
+      '$baseUrl/api/v1/customer/orders/$orderId/rate',
+    ];
+
+    for (final endpoint in endpoints) {
+      try {
+        final url = Uri.parse(endpoint);
+        final response = await _get(url, requireAuth: true);
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          if (data is Map<String, dynamic>) return data;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
 }

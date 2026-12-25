@@ -202,6 +202,10 @@ class OrderResponse {
   final String? deliveryOtp;
   final double? deliveryPartnerLatitude;
   final double? deliveryPartnerLongitude;
+  final bool rated;
+  final int? deliveryPartnerRating;
+  final int? restaurantRating;
+  final String? ratingComment;
 
   OrderResponse({
     required this.id,
@@ -248,6 +252,10 @@ class OrderResponse {
     this.deliveryOtp,
     this.deliveryPartnerLatitude,
     this.deliveryPartnerLongitude,
+    this.rated = false,
+    this.deliveryPartnerRating,
+    this.restaurantRating,
+    this.ratingComment,
   });
 
   List<OrderItemDetail> get parsedItems {
@@ -288,6 +296,17 @@ class OrderResponse {
         json['hotelName']?.toString() ??
         json['storeName']?.toString() ??
         json['partnerName']?.toString();
+
+    final bool isRated = json['rated'] == true ||
+        json['isRated'] == true ||
+        (json['rating'] != null && json['rating'] is Map && (json['rating'] as Map).isNotEmpty);
+    final int? riderRating = (json['deliveryPartnerRating'] as num?)?.toInt() ??
+        (json['rating']?['deliveryPartnerRating'] as num?)?.toInt();
+    final int? restRating = (json['restaurantRating'] as num?)?.toInt() ??
+        (json['rating']?['restaurantRating'] as num?)?.toInt();
+    final String? commentStr = json['ratingComment']?.toString() ??
+        json['comment']?.toString() ??
+        json['rating']?['comment']?.toString();
 
     return OrderResponse(
       id: json['id']?.toString() ?? json['orderId']?.toString() ?? '',
@@ -359,6 +378,68 @@ class OrderResponse {
       deliveryOtp: json['deliveryOtp']?.toString(),
       deliveryPartnerLatitude: (json['deliveryPartnerLatitude'] as num?)?.toDouble(),
       deliveryPartnerLongitude: (json['deliveryPartnerLongitude'] as num?)?.toDouble(),
+      rated: isRated,
+      deliveryPartnerRating: riderRating,
+      restaurantRating: restRating,
+      ratingComment: commentStr,
+    );
+  }
+
+  OrderResponse copyWith({
+    bool? rated,
+    int? deliveryPartnerRating,
+    int? restaurantRating,
+    String? ratingComment,
+  }) {
+    return OrderResponse(
+      id: id,
+      restaurantId: restaurantId,
+      restaurantName: restaurantName,
+      restaurantAddress: restaurantAddress,
+      restaurantPhone: restaurantPhone,
+      restaurantImageUrl: restaurantImageUrl,
+      restaurantLatitude: restaurantLatitude,
+      restaurantLongitude: restaurantLongitude,
+      status: status,
+      totalAmount: totalAmount,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      deliveryAddress: deliveryAddress,
+      deliveryLatitude: deliveryLatitude,
+      deliveryLongitude: deliveryLongitude,
+      paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
+      assignedToAdminAt: assignedToAdminAt,
+      deliveryPartnerId: deliveryPartnerId,
+      deliveryPartnerName: deliveryPartnerName,
+      deliveryPartnerPhone: deliveryPartnerPhone,
+      assignedDeliveryAt: assignedDeliveryAt,
+      deliveredAt: deliveredAt,
+      createdAt: createdAt,
+      items: items,
+      prepTimeMinutes: prepTimeMinutes,
+      prepEndsAt: prepEndsAt,
+      prepExtendedCount: prepExtendedCount,
+      acceptedAt: acceptedAt,
+      pickupArrivedAt: pickupArrivedAt,
+      pickedUpAt: pickedUpAt,
+      remainingPrepSeconds: remainingPrepSeconds,
+      foodSubtotal: foodSubtotal,
+      packagingCharge: packagingCharge,
+      deliveryFee: deliveryFee,
+      longDistanceFee: longDistanceFee,
+      platformFee: platformFee,
+      gstAmount: gstAmount,
+      couponDiscount: couponDiscount,
+      appliedCouponCode: appliedCouponCode,
+      distanceKm: distanceKm,
+      deliveryOtp: deliveryOtp,
+      deliveryPartnerLatitude: deliveryPartnerLatitude,
+      deliveryPartnerLongitude: deliveryPartnerLongitude,
+      rated: rated ?? this.rated,
+      deliveryPartnerRating: deliveryPartnerRating ?? this.deliveryPartnerRating,
+      restaurantRating: restaurantRating ?? this.restaurantRating,
+      ratingComment: ratingComment ?? this.ratingComment,
     );
   }
 }

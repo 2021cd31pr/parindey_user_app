@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/order_model.dart';
 import '../providers/app_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/rate_order_bottom_sheet.dart';
 import '../widgets/shimmer_loading.dart';
 
 class OrderTrackingScreen extends ConsumerStatefulWidget {
@@ -855,6 +856,71 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                 ],
               ),
             ),
+
+            // Rate Order Card (for Completed / Delivered Orders)
+            if (isDelivered)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: const BoxDecoration(
+                        color: AppColors.lightAmberTint,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.star_rounded, color: AppColors.warmGold, size: 24),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _currentOrder?.rated == true
+                                ? 'Order Rated ★${_currentOrder?.restaurantRating ?? 5}'
+                                : 'How was your meal?',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.midnightSlate),
+                          ),
+                          Text(
+                            _currentOrder?.rated == true
+                                ? 'Thanks for rating your order!'
+                                : 'Rate food and delivery partner',
+                            style: const TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_currentOrder?.rated != true)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.royalNavy,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: () {
+                          RateOrderBottomSheet.show(
+                            context,
+                            _currentOrder ?? order,
+                            onRatingSubmitted: (updated) {
+                              setState(() {
+                                _currentOrder = updated;
+                              });
+                            },
+                          );
+                        },
+                        icon: const Icon(Icons.star_outline_rounded, color: Colors.white, size: 16),
+                        label: const Text('RATE ORDER', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
 
             // 3. 4-Step Horizontal Progress Card
             Container(

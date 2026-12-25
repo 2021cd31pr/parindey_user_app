@@ -7,6 +7,7 @@ import '../models/order_model.dart';
 import '../models/restaurant_model.dart';
 import '../providers/app_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/rate_order_bottom_sheet.dart';
 import 'cart_screen.dart';
 import 'order_tracking_screen.dart';
 
@@ -1056,6 +1057,49 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                     ),
                                     onPressed: () => _reorderItems(context, order, rName),
                                   ),
+                                ],
+                                if (isDelivered) ...[
+                                  const SizedBox(width: 8),
+                                  if (!order.rated)
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.royalNavy,
+                                        side: const BorderSide(color: AppColors.royalNavy),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                      ),
+                                      icon: const Icon(Icons.star_outline_rounded, size: 16),
+                                      label: const Text('RATE ORDER', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                      onPressed: () {
+                                        RateOrderBottomSheet.show(
+                                          context,
+                                          order,
+                                          onRatingSubmitted: (updated) {
+                                            ref.invalidate(customerOrdersProvider);
+                                            if (context.mounted) setState(() {});
+                                          },
+                                        );
+                                      },
+                                    )
+                                  else
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.lightBlueTint,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: AppColors.borderBlueTint),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(Icons.star_rounded, size: 14, color: AppColors.warmGold),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Rated ★${order.restaurantRating ?? 5}',
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: AppColors.royalNavy),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                 ],
                               ],
                             ),

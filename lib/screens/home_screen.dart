@@ -18,8 +18,10 @@ import '../widgets/shimmer_loading.dart';
 import '../services/location_service.dart';
 import '../services/fcm_service.dart';
 import '../widgets/swiggy_voice_search_modal.dart';
+import '../models/order_model.dart';
 import '../theme/app_colors.dart';
 import '../widgets/dish_customization_bottom_sheet.dart';
+import '../widgets/rate_order_bottom_sheet.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -85,6 +87,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _isLoadingRecommendations = false;
   int _recommendationRequestToken = 0;
 
+  OrderResponse? _recentUnratedOrder;
+
   @override
   void initState() {
     super.initState();
@@ -92,8 +96,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initLocationAndCity();
       _fetchHomeRecommendations();
+      _checkRecentUnratedOrder();
       FcmService().initialize(context, apiService: ref.read(userApiServiceProvider));
     });
+  }
+
+  Future<void> _checkRecentUnratedOrder() async {
+    try {
+      final api = ref.read(userApiServiceProvider);
+      final orders = await api.getCustomerOrders();
+      final deliveredUnrated = orders.where((o) => o.status.toUpperCase() == 'DELIVERED' && !o.rated).firstOrNull;
+      if (mounted) {
+        setState(() {
+          _recentUnratedOrder = deliveredUnrated;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _fetchHomeRecommendations({bool forceRefresh = false}) async {
@@ -769,6 +787,66 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  Widget _buildRateRecentOrderCard() {
+    final order = _recentUnratedOrder;
+    if (order == null || order.rated) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.borderAmberTint),
+          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1))],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: const BoxDecoration(
+                color: AppColors.lightAmberTint,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.star_rounded, color: AppColors.warmGold, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Rate Your Recent Order ⭐', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.midnightSlate)),
+                  Text(order.restaurantName ?? 'How was your meal?', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                ],
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.royalNavy,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () {
+                RateOrderBottomSheet.show(
+                  context,
+                  order,
+                  onRatingSubmitted: (updated) {
+                    setState(() {
+                      _recentUnratedOrder = null;
+                    });
+                    _fetchHomeRecommendations(forceRefresh: true);
+                  },
+                );
+              },
+              child: const Text('RATE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(selectedAddressProvider, (previous, next) {
@@ -1001,6 +1079,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
             ),
+
+            // Rate Recent Delivered Order Card
+            if (searchQuery.isEmpty)
+              SliverToBoxAdapter(
+                child: _buildRateRecentOrderCard(),
+              ),
 
             // Banner Section
             if (searchQuery.isEmpty)
