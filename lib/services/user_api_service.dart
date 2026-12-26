@@ -109,6 +109,7 @@ class UserApiService {
       } else {
         await logoutLocal();
         onUnauthenticated?.call();
+        throw UserApiException('Session expired. Please log in again.', statusCode: 401);
       }
     }
 
