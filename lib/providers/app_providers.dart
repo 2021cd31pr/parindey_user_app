@@ -474,23 +474,56 @@ final activeOrderProvider = StateNotifierProvider<ActiveOrderNotifier, OrderResp
 
 class SavedAddressesNotifier extends StateNotifier<List<SavedAddressModel>> {
   final UserApiService api;
+  final Ref ref;
 
-  SavedAddressesNotifier(this.api) : super([]) {
+  SavedAddressesNotifier(this.api, this.ref) : super([]) {
     loadSavedAddresses();
+  }
+
+  void _autoSelectAddress(List<SavedAddressModel> addresses) {
+    if (addresses.isEmpty) {
+      ref.read(selectedAddressProvider.notifier).selectAddress(null);
+      return;
+    }
+    
+    // Check if currently selected address still exists
+    final currentSelected = ref.read(selectedAddressProvider);
+    if (currentSelected != null && addresses.any((a) => a.id == currentSelected.id)) {
+      return;
+    }
+    
+    // Auto-select rule
+    SavedAddressModel? toSelect;
+    if (addresses.length == 1) {
+      toSelect = addresses.first;
+      if (!toSelect.isDefault) {
+        api.setDefaultAddress(toSelect.id).catchError((_) {});
+      }
+    } else {
+      toSelect = addresses.firstWhere((a) => a.isDefault, orElse: () => addresses.first);
+    }
+    
+    Future.microtask(() {
+      ref.read(selectedAddressProvider.notifier).selectAddress(toSelect);
+    });
   }
 
   Future<void> loadSavedAddresses() async {
     try {
       final addresses = await api.getSavedAddresses();
       state = addresses;
+      _autoSelectAddress(addresses);
     } catch (_) {}
   }
 
-  Future<void> addAddress(SavedAddressModel address) async {
+  Future<SavedAddressModel?> addAddress(SavedAddressModel address) async {
     try {
-      await api.addSavedAddress(address);
+      final newAddr = await api.addSavedAddress(address);
       await loadSavedAddresses();
-    } catch (_) {}
+      return newAddr;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> updateAddress(String addressId, SavedAddressModel address) async {
@@ -517,15 +550,19 @@ class SavedAddressesNotifier extends StateNotifier<List<SavedAddressModel>> {
 
 final savedAddressesProvider = StateNotifierProvider<SavedAddressesNotifier, List<SavedAddressModel>>((ref) {
   final api = ref.watch(userApiServiceProvider);
-  return SavedAddressesNotifier(api);
+  return SavedAddressesNotifier(api, ref);
 });
 
 class SelectedAddressNotifier extends StateNotifier<SavedAddressModel?> {
   SelectedAddressNotifier() : super(null);
 
-  void selectAddress(SavedAddressModel address) {
+  void selectAddress(SavedAddressModel? address) {
     state = address;
-    StorageService.setString('selected_address_id', address.id);
+    if (address != null) {
+      StorageService.setString('selected_address_id', address.id);
+    } else {
+      StorageService.remove('selected_address_id');
+    }
   }
 }
 

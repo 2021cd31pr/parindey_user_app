@@ -104,6 +104,7 @@ class _AddressSelectionSheet extends ConsumerWidget {
               final newAddr = await SwiggyAddressModal.showFormSheet(context, ref);
               if (newAddr != null) {
                 ref.read(selectedAddressProvider.notifier).selectAddress(newAddr);
+                if (context.mounted) Navigator.pop(context, newAddr);
               }
             },
             child: Container(
@@ -383,7 +384,7 @@ class _AddressFormSheetState extends ConsumerState<_AddressFormSheet> {
 
   String? _errorMessage;
 
-  void _saveAddress() {
+  Future<void> _saveAddress() async {
     setState(() => _errorMessage = null);
 
     final h = _houseNoController.text.trim();
@@ -428,11 +429,11 @@ class _AddressFormSheetState extends ConsumerState<_AddressFormSheet> {
 
     if (widget.addressToEdit != null && widget.addressToEdit!.id.isNotEmpty) {
       ref.read(savedAddressesProvider.notifier).updateAddress(widget.addressToEdit!.id, newAddr);
+      Navigator.pop(context, newAddr);
     } else {
-      ref.read(savedAddressesProvider.notifier).addAddress(newAddr);
+      final createdAddr = await ref.read(savedAddressesProvider.notifier).addAddress(newAddr);
+      Navigator.pop(context, createdAddr ?? newAddr);
     }
-    
-    Navigator.pop(context, newAddr);
   }
 
   Widget _buildLabelChip(String label, IconData icon) {
