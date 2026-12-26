@@ -13,8 +13,46 @@ import 'about_us_screen.dart';
 import 'help_support_screen.dart';
 import 'order_history_screen.dart';
 
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  bool _isLoadingProfile = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchProfileDetails();
+  }
+
+  Future<void> _fetchProfileDetails() async {
+    if (mounted) setState(() => _isLoadingProfile = true);
+    try {
+      final api = ref.read(userApiServiceProvider);
+      final profileData = await api.getProfile();
+      if (profileData != null) {
+        final name = profileData['fullName']?.toString() ?? profileData['name']?.toString();
+        final email = profileData['email']?.toString();
+        final phone = profileData['phone']?.toString();
+        if (name != null && name.trim().isNotEmpty) {
+          await StorageService.setString('userName', name.trim());
+        }
+        if (email != null && email.trim().isNotEmpty) {
+          await StorageService.setString('userEmail', email.trim());
+        }
+        if (phone != null && phone.trim().isNotEmpty) {
+          await StorageService.setString('userPhone', phone.trim());
+        }
+        ref.read(authProvider.notifier).checkLoginStatus();
+      }
+    } catch (_) {} finally {
+      if (mounted) setState(() => _isLoadingProfile = false);
+    }
+  }
 
   void _showEditProfileBottomSheet(BuildContext context, WidgetRef ref, AuthState authState) async {
     final nameController = TextEditingController(text: authState.name ?? '');
@@ -447,7 +485,7 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
 
     // Unauthenticated New User Sign In First Guard

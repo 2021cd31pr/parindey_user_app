@@ -783,18 +783,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
             const SizedBox(height: 16),
 
-            // Continue as Guest Option
-            if (!_otpSent)
-              TextButton(
-                onPressed: () {
-                  Navigator.pushReplacementNamed(context, '/home');
-                },
-                child: const Text(
-                  'Continue as Guest',
-                  style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-              ),
-
             const SizedBox(height: 12),
 
             // Fix for Bug 01: Interactive, Clickable Terms of Service & Privacy Policy Links
