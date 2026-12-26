@@ -1662,7 +1662,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
                                       ),
                                       Text(
-                                        '${cartState.restaurantName ?? "Cart"} • ₹${cartState.totalAmount.toStringAsFixed(0)}',
+                                        '${cartState.restaurantName ?? "Cart"} • ₹${cartState.itemTotal.toStringAsFixed(0)}',
                                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,

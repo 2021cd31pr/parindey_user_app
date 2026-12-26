@@ -80,7 +80,7 @@ class _DishCustomizationBottomSheetState extends ConsumerState<DishCustomization
 
     final selectedAddonsList = _selectedAddons.toList();
 
-    ref.read(cartProvider.notifier).addItem(
+    final result = ref.read(cartProvider.notifier).addItem(
           widget.dish,
           widget.restaurantId,
           widget.restaurantName,
@@ -88,6 +88,46 @@ class _DishCustomizationBottomSheetState extends ConsumerState<DishCustomization
           selectedAddons: selectedAddonsList,
           quantity: _quantity,
         );
+
+    if (result == AddItemResult.restaurantConflict) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Replace cart items?'),
+          content: Text('Your cart contains items from another restaurant. Do you want to discard them and add items from ${widget.restaurantName}?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('CANCEL'),
+            ),
+            TextButton(
+              onPressed: () {
+                ref.read(cartProvider.notifier).addItem(
+                      widget.dish,
+                      widget.restaurantId,
+                      widget.restaurantName,
+                      selectedVariant: _selectedVariant,
+                      selectedAddons: selectedAddonsList,
+                      quantity: _quantity,
+                      forceClear: true,
+                    );
+                Navigator.pop(ctx); // Close dialog
+                Navigator.pop(context); // Close customization sheet
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Added customized ${widget.dish.name} to cart!'),
+                    backgroundColor: const Color(0xFF60b246),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              },
+              child: const Text('REPLACE', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
 
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
