@@ -118,14 +118,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (!mounted) return;
     final authState = ref.read(authProvider);
 
-    if (!authState.isLoggedIn ||
-        authState.phone == null ||
-        authState.phone!.isEmpty) {
-      Navigator.pushReplacementNamed(context, '/auth');
-    } else if (authState.name == null || authState.name!.trim().isEmpty) {
-      Navigator.pushReplacementNamed(context, '/signup-profile');
-    } else {
+    if (authState.isLoggedIn && authState.token != null && authState.token!.isNotEmpty) {
       Navigator.pushReplacementNamed(context, '/home');
+    } else {
+      Navigator.pushReplacementNamed(context, '/auth');
     }
   }
 

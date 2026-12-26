@@ -5,6 +5,7 @@ import '../models/auth_model.dart';
 import '../providers/app_providers.dart';
 import '../services/storage_service.dart';
 import '../services/user_api_service.dart';
+import '../theme/app_colors.dart';
 
 class SignupProfileScreen extends ConsumerStatefulWidget {
   final String? phone;
@@ -94,7 +95,7 @@ class _SignupProfileScreenState extends ConsumerState<SignupProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFFfc8019);
+    const primaryColor = AppColors.royalNavy;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -115,9 +116,9 @@ class _SignupProfileScreenState extends ConsumerState<SignupProfileScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.orange[50],
+                  color: AppColors.lightBlueTint,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.orange[100]!),
+                  border: Border.all(color: AppColors.borderBlueTint),
                 ),
                 child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
