@@ -31,16 +31,18 @@ class StorageService {
   }
 
   static Future<String?> getString(String key) async {
-    final memVal = _memoryStorage[key];
-    if (memVal != null && memVal.isNotEmpty) {
-      return memVal;
-    }
     try {
       final prefs = await _getPrefs();
-      final val = prefs?.getString(key);
-      if (val != null && val.isNotEmpty) {
-        _memoryStorage[key] = val;
-        return val;
+      if (prefs != null) {
+        final val = prefs.getString(key);
+        if (val != null && val.isNotEmpty) {
+          _memoryStorage[key] = val;
+          return val;
+        }
+        if (val == null || val.isEmpty) {
+          _memoryStorage.remove(key);
+          return null;
+        }
       }
     } catch (e) {
       if (kDebugMode) {
@@ -58,6 +60,18 @@ class StorageService {
     } catch (e) {
       if (kDebugMode) {
         print('SharedPreferences remove error: $e');
+      }
+    }
+  }
+
+  static Future<void> clearAll() async {
+    _memoryStorage.clear();
+    try {
+      final prefs = await _getPrefs();
+      await prefs?.clear();
+    } catch (e) {
+      if (kDebugMode) {
+        print('SharedPreferences clear error: $e');
       }
     }
   }

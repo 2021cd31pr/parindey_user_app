@@ -121,8 +121,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (authState.isLoggedIn &&
         authState.token != null &&
         authState.token!.isNotEmpty &&
-        ((authState.userId != null && authState.userId!.isNotEmpty) ||
-            (authState.phone != null && authState.phone!.isNotEmpty))) {
+        authState.userId != null &&
+        authState.userId!.isNotEmpty) {
       Navigator.pushReplacementNamed(context, '/home');
     } else {
       Navigator.pushReplacementNamed(context, '/auth');
