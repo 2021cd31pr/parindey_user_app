@@ -123,8 +123,19 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         authState.token!.isNotEmpty &&
         authState.userId != null &&
         authState.userId!.isNotEmpty) {
-      Navigator.pushReplacementNamed(context, '/home');
-    } else {
+      
+      try {
+        final api = ref.read(userApiServiceProvider);
+        final profile = await api.getProfile();
+        
+        if (profile != null && mounted) {
+           Navigator.pushReplacementNamed(context, '/home');
+           return;
+        }
+      } catch (_) {}
+    }
+
+    if (mounted) {
       Navigator.pushReplacementNamed(context, '/auth');
     }
   }

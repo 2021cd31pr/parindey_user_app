@@ -297,13 +297,13 @@ class UserApiService {
 
   /// Send OTP to WhatsApp / Mobile
   /// POST /api/v1/auth/send-otp
+  /// POST /api/v1/auth/login/send-otp
   Future<OtpDispatchResult> sendOtp(String phone) async {
     try {
-      final url = Uri.parse('$baseUrl/api/v1/auth/send-otp');
-      final headers = await _getHeaders();
+      final url = Uri.parse('$baseUrl/api/v1/auth/login/send-otp');
       final body = jsonEncode({'phone': phone});
 
-      final response = await _post(url, headers: headers, body: body);
+      final response = await _post(url, body: body);
 
       if (response.statusCode == 404) {
         String msg = 'User is a new user, please sign up first';
@@ -329,15 +329,13 @@ class UserApiService {
     }
   }
 
-  /// Send OTP for Signup
   /// POST /api/v1/auth/signup/send-otp
   Future<OtpDispatchResult> sendSignupOtp(String phone) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/signup/send-otp');
-      final headers = await _getHeaders();
       final body = jsonEncode({'phone': phone});
 
-      final response = await _post(url, headers: headers, body: body);
+      final response = await _post(url, body: body);
       final data = _handleResponse(response);
       if (data is Map<String, dynamic>) {
         return OtpDispatchResult.fromJson(data);
@@ -351,7 +349,6 @@ class UserApiService {
     }
   }
 
-  /// Complete Signup with OTP & Full Name
   /// POST /api/v1/auth/signup
   Future<AuthResponse> signup({
     required String phone,
@@ -361,7 +358,6 @@ class UserApiService {
   }) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/signup');
-      final headers = await _getHeaders();
       final body = jsonEncode({
         'phone': phone,
         'otp': otp,
@@ -369,7 +365,7 @@ class UserApiService {
         'requestedRole': requestedRole,
       });
 
-      final response = await _post(url, headers: headers, body: body);
+      final response = await _post(url, body: body);
       final responseData = _handleResponse(response);
 
       final authResponse = AuthResponse.fromJson(responseData as Map<String, dynamic>, fallbackPhone: phone);
@@ -401,8 +397,7 @@ class UserApiService {
   Future<bool> checkUserExists(String phone) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/auth/check-user?phone=$phone');
-      final headers = await _getHeaders();
-      final response = await _get(url, headers: headers, timeout: const Duration(seconds: 8));
+      final response = await _get(url, timeout: const Duration(seconds: 8));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data is Map<String, dynamic>) {
@@ -418,18 +413,17 @@ class UserApiService {
   }
 
   /// Verify OTP & Receive JWT
-  /// POST /api/v1/auth/verify-otp
+  /// POST /api/v1/auth/login/verify-otp
   Future<AuthResponse> verifyOtp(String phone, String otp, {String requestedRole = 'ROLE_CUSTOMER'}) async {
     try {
-      final url = Uri.parse('$baseUrl/api/v1/auth/verify-otp');
-      final headers = await _getHeaders();
+      final url = Uri.parse('$baseUrl/api/v1/auth/login/verify-otp');
       final body = jsonEncode({
         'phone': phone,
         'otp': otp,
         'requestedRole': requestedRole,
       });
 
-      final response = await _post(url, headers: headers, body: body);
+      final response = await _post(url, body: body);
       final responseData = _handleResponse(response);
 
       final authResponse = AuthResponse.fromJson(responseData as Map<String, dynamic>, fallbackPhone: phone);
