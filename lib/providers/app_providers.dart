@@ -65,7 +65,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final email = await StorageService.getString('userEmail');
     final address = await StorageService.getString('userAddress');
 
-    if (token != null && token.isNotEmpty) {
+    if (token != null &&
+        token.isNotEmpty &&
+        ((userId != null && userId.isNotEmpty) || (phone != null && phone.isNotEmpty))) {
       state = AuthState(
         isLoggedIn: true,
         token: token,
@@ -77,6 +79,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         email: email,
         address: address,
       );
+    } else {
+      state = AuthState(isLoggedIn: false);
     }
   }
 
